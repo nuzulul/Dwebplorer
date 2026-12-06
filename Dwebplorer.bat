@@ -21,9 +21,13 @@ if %errorlevel% equ 0 (
 
 :main
 
-echo %PS_CMD%
+echo ####################################################################################
+echo # Dwebplorer                                                                       #
+echo # A native browser for p2p decentralized website                                   #
+echo # https://nuzulul.github.io/Dwebplorer/                                            #
+echo ####################################################################################
 
-start "" %PS_CMD% -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
+start "" %PS_CMD% -NoProfile -WindowStyle Normal -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
 EXIT /B %errorlevel%
 :endlauncher #>
 
@@ -53,7 +57,7 @@ $ShellFileName = [System.IO.Path]::GetFileName((Get-Process -Id $PID).Path)
 $ShortcutWindowStyle = 7
 
 #########################################################################################
-### Icon Extractor
+### (20261206) Icon Extractor
 #########################################################################################
 Add-Type -TypeDefinition @"
 using System;
@@ -78,7 +82,7 @@ function Get-ShellIcon {
 }
 
 #########################################################################################
-### Shortcut Creator
+### (20261206) Shortcut Creator
 #########################################################################################
 Add-Type -TypeDefinition @"
 using System;
@@ -149,7 +153,7 @@ function Create-Shortcut {
 }
 
 #########################################################################################
-### Uninstallation
+### (20261206) Uninstallation
 #########################################################################################
 if($ArgumentData -eq "-uninstall")
 {
@@ -191,12 +195,34 @@ if($ArgumentData -eq "-uninstallnext")
 }
 
 #########################################################################################
-### Installation
+### (20261206) URL Scheme Registration
+#########################################################################################
+function URL-Scheme-Registration
+{
+    param (
+        [string]$ProtocolName
+    )
+
+    $BaseKey = "HKCU:\Software\Classes\$ProtocolName"
+    New-Item -Path $BaseKey -Force | Out-Null
+    Set-ItemProperty -Path $BaseKey -Name "(Default)" -Value "URL:$ProtocolName Protocol"
+    New-ItemProperty -Path $BaseKey -Name "URL Protocol" -Value "" -PropertyType String -Force | Out-Null
+    $CommandKey = "$BaseKey\shell\open\command"
+    New-Item -Path $CommandKey -Force | Out-Null
+    $Command = "`"powershell.exe`" -NoProfile -ExecutionPolicy Bypass -Command `"`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";`""
+    Set-ItemProperty -Path $CommandKey -Name "(Default)" -Value $Command        
+}
+
+#########################################################################################
+### (20261206) Installation
 #########################################################################################
 function Install-App
 {
     if(Test-Path $ScriptFileData -PathType Leaf)
     {
+        # URL Handler
+        #URL-Scheme-Registration -ProtocolName "ipfs"
+        
         # Copy script
         New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
         Copy-Item $ScriptFileData $AppFolder -Force
@@ -252,6 +278,6 @@ $button = New-Object System.Windows.Forms.Button;
 $button.Text = 'Klik Saya';
 $button.Size = New-Object System.Drawing.Size(120,40);
 $button.Location = New-Object System.Drawing.Point(80,60);
-$button.Add_Click({[System.Windows.Forms.MessageBox]::Show($ShellFileName+':'+$ArgumentData+':'+$ScriptFileData,'Pesan')});
+$button.Add_Click({[System.Windows.Forms.MessageBox]::Show($ShellFileName+':'+$ScriptFileData+':'+$ArgumentData+':'+$ParamData,'Pesan')});
 $form.Controls.Add($button);
 [void]$form.ShowDialog()
