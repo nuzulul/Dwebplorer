@@ -27,7 +27,7 @@ echo # A native browser for p2p decentralized website                           
 echo # https://nuzulul.github.io/Dwebplorer/                                            #
 echo ####################################################################################
 
-start "" %PS_CMD% -NoProfile -WindowStyle Normal -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
+start "" %PS_CMD% -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
 EXIT /B %errorlevel%
 :endlauncher #>
 
@@ -209,7 +209,7 @@ function URL-Scheme-Registration
     New-ItemProperty -Path $BaseKey -Name "URL Protocol" -Value "" -PropertyType String -Force | Out-Null
     $CommandKey = "$BaseKey\shell\open\command"
     New-Item -Path $CommandKey -Force | Out-Null
-    $Command = "`"powershell.exe`" -NoProfile -ExecutionPolicy Bypass -Command `"`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";`""
+    $Command = "`"powershell.exe`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";`""
     Set-ItemProperty -Path $CommandKey -Name "(Default)" -Value $Command        
 }
 
@@ -221,7 +221,9 @@ function Install-App
     if(Test-Path $ScriptFileData -PathType Leaf)
     {
         # URL Handler
-        #URL-Scheme-Registration -ProtocolName "ipfs"
+        URL-Scheme-Registration -ProtocolName "ipfs"
+        URL-Scheme-Registration -ProtocolName "ipns"
+        URL-Scheme-Registration -ProtocolName "gossipsub"
         
         # Copy script
         New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
