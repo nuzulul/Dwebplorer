@@ -209,7 +209,7 @@ function URL-Scheme-Registration
     New-ItemProperty -Path $BaseKey -Name "URL Protocol" -Value "" -PropertyType String -Force | Out-Null
     $CommandKey = "$BaseKey\shell\open\command"
     New-Item -Path $CommandKey -Force | Out-Null
-    $Command = "`"powershell.exe`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";`""
+    $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";`""
     Set-ItemProperty -Path $CommandKey -Name "(Default)" -Value $Command        
 }
 
@@ -268,18 +268,868 @@ else
 }
 
 #########################################################################################
-### Main Program
+### (20261207) Browser Window
 #########################################################################################
-Add-Type -AssemblyName System.Windows.Forms;
-$form = New-Object System.Windows.Forms.Form;
-$form.Text = 'Dwebplorer';
-$form.Size = New-Object System.Drawing.Size(300,200);
-$form.StartPosition = 'CenterScreen';
-$form.Icon = Get-ShellIcon -Index 014
-$button = New-Object System.Windows.Forms.Button;
-$button.Text = 'Klik Saya';
-$button.Size = New-Object System.Drawing.Size(120,40);
-$button.Location = New-Object System.Drawing.Point(80,60);
-$button.Add_Click({[System.Windows.Forms.MessageBox]::Show($ShellFileName+':'+$ScriptFileData+':'+$ArgumentData+':'+$ParamData,'Pesan')});
-$form.Controls.Add($button);
-[void]$form.ShowDialog()
+$BrowserWindow = {
+
+    Param($hash)
+    
+    $ShellFileName = $hash.ShellFileName
+    $ScriptFileData = $hash.ScriptFileData
+    $ArgumentData = $hash.ArgumentData
+    $ParamData = $hash.ParamData
+
+    $ErrorActionPreference="SilentlyContinue"
+    Stop-Transcript | out-null
+    $ErrorActionPreference="Continue"
+    Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\log\ps-log.txt" -append
+
+    function Wait-ServerLaunch
+    {
+        if($hash.Port -eq $null){
+            start-sleep -Milliseconds 10
+            Wait-ServerLaunch
+        }
+
+    }
+
+    Wait-ServerLaunch
+
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    Add-Type -AssemblyName System.Net.Http
+
+    # Load WebView2 DLL
+    function Get-WebView2Assemblies {
+
+        $LibFolder = "$($env:LOCALAPPDATA)\narojilstudio\WebView2"
+
+        if (Test-Path "$LibFolder\Microsoft.Web.WebView2.WinForms.dll") {
+            return $LibFolder
+        }
+
+        New-Item -ItemType Directory -Path $LibFolder -Force | Out-Null
+
+        $NuGetPackage = Join-Path $env:TEMP "Microsoft.Web.WebView2.nupkg.zip"
+
+        Write-Host "Downloading WebView2 SDK..."
+
+        $ProgressWindow = {
+                Param($hash2)
+                $form = New-Object System.Windows.Forms.Form;
+                $form.Text = 'Setup Dwebplorer';
+                $form.Size = New-Object System.Drawing.Size(200,130);
+                $form.StartPosition = 'CenterScreen';
+                $form.TopMost = $true
+                $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+                $form.Add_Shown({
+                    $form.Activate()
+                })            
+                $label = New-Object System.Windows.Forms.Label;
+                $label.Text = 'Loading ...';
+                $label.Size = New-Object System.Drawing.Size(120,40);
+                $label.Location = New-Object System.Drawing.Point(80,60);
+                $form.Controls.Add($label);
+                $hash2.Form = $form
+                [void]$form.ShowDialog()              
+        }
+
+        $hash2 = [HashTable]::Synchronized(@{})
+        $hash2.Form = $null    
+        $RunspacePool = [RunspaceFactory]::CreateRunspacePool()
+        $RunspacePool.ApartmentState = "STA"
+        $RunspacePool.Open()
+        $Job = [powershell]::Create().AddScript($ProgressWindow).AddArgument($hash2)
+        $Job.RunspacePool = $RunspacePool
+        $null = $Job.BeginInvoke()  
+        
+        # Disable progress bars to speed up download
+        $ProgressPreference = 'SilentlyContinue'
+
+        Invoke-WebRequest `
+            -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" `
+            -OutFile $NuGetPackage
+
+        Expand-Archive `
+            -Path $NuGetPackage `
+            -DestinationPath "$env:TEMP\WebView2SDK" `
+            -Force
+
+        $Source = Get-ChildItem `
+            "$env:TEMP\WebView2SDK\lib" `
+            -Recurse `
+            -Filter "Microsoft.Web.WebView2*.dll"
+
+        foreach ($dll in $Source) {
+            Copy-Item $dll.FullName $LibFolder -Force
+        }
+
+        $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+        $arch = switch ($architecture) {
+            "X64"  { "x64" }
+            "X86"  { "x86" }
+            "Arm"  { "arm" }
+            "Arm64" { "arm64" }
+            Default { "unknown" }
+        }
+
+        $Source = Get-ChildItem `
+            "$env:TEMP\WebView2SDK\runtimes\win-$arch\native" `
+            -Recurse `
+            -Filter "WebView2Loader.dll"
+
+        foreach ($dll in $Source) {
+            Copy-Item $dll.FullName $LibFolder -Force
+        }
+        
+        $hash2.Form.Close()
+        $Job.Dispose()
+        $RunspacePool.Close()
+        $RunspacePool.Dispose()
+
+        return $LibFolder
+    }
+
+    $WebView2Folder = Get-WebView2Assemblies
+
+    Add-Type -Path "$WebView2Folder\Microsoft.Web.WebView2.Core.dll"
+    Add-Type -Path "$WebView2Folder\Microsoft.Web.WebView2.WinForms.dll"
+
+    # Check installed WebView2 Runtime
+    function Install-WebView2Runtime {
+
+
+        $runtimeInstalled = $false
+
+        $runtime1 = (Get-ItemProperty 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+        $runtime2 = (Get-ItemProperty 'Registry::HKEY_CURRENT_USER\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+        $runtime3 = (Get-ItemProperty 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+
+        if($runtime1 -and $runtime1 -ne "" -and $runtime1 -ne "0.0.0.0"){
+            $runtimeInstalled = $true
+        }
+
+        if($runtime2 -and $runtime2 -ne "" -and $runtime2 -ne "0.0.0.0"){
+            $runtimeInstalled = $true
+        }
+
+        if($runtime3 -and $runtime3 -ne "" -and $runtime3 -ne "0.0.0.0"){
+            $runtimeInstalled = $true
+        }
+
+        if (-not $runtimeInstalled) {
+            $installer = "$env:TEMP\WebView2Setup.exe"
+
+            Invoke-WebRequest `
+                -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" `
+                -OutFile $installer
+
+            Start-Process $installer "/silent /install" -Wait
+
+            Remove-Item $installer -Force
+        }
+        
+    }
+
+    Install-WebView2Runtime
+    
+    # Create the main Form and TabControl
+    [Windows.Forms.Application]::EnableVisualStyles()
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = "Dwebplorer"
+    $form.Width = 1200
+    $form.Height = 800
+    $form.StartPosition = "CenterScreen"
+    $form.TopMost = $false
+    
+    $tabControl = New-Object System.Windows.Forms.TabControl
+    $tabControl.Dock = [System.Windows.Forms.DockStyle]::Fill
+    $form.Controls.Add($tabControl)   
+    
+    # Track tab numbering
+    $script:TabCounter = 0 
+    
+    #$HomePage = "ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq"
+    $HomePage = "dwebplorer://welcome/"
+    
+    $AddNewTab = {
+        param([string]$Url)
+        $script:TabCounter++ 
+        
+        # Create a new TabPage
+        $tabPage = New-Object System.Windows.Forms.TabPage
+        $tabPage.Text = "Loading..."
+        $tabControl.TabPages.Add($tabPage)
+        $tabControl.SelectedTab = $tabPage 
+        
+        # Toolbar
+        $toolbar = New-Object System.Windows.Forms.Panel
+        $toolbar.Dock = "Top"
+        $toolbar.Height = 40
+
+        # Back
+        $btnBack = New-Object System.Windows.Forms.Button
+        $btnBack.Text = "<"
+        $btnBack.Width = 40
+        $btnBack.Location = New-Object Drawing.Point(5,5)
+
+        # Forward
+        $btnForward = New-Object System.Windows.Forms.Button
+        $btnForward.Text = ">"
+        $btnForward.Width = 40
+        $btnForward.Location = New-Object Drawing.Point(50,5)
+
+        # Refresh
+        $btnRefresh = New-Object System.Windows.Forms.Button
+        $btnRefresh.Text = "<>"
+        $btnRefresh.Width = 40
+        $btnRefresh.Location = New-Object Drawing.Point(95,5)
+
+        # Home
+        $btnHome = New-Object System.Windows.Forms.Button
+        $btnHome.Text = "Home"
+        $btnHome.Width = 60
+        $btnHome.Location = New-Object Drawing.Point(140,5)
+
+        # Address Bar
+        $txtUrl = New-Object System.Windows.Forms.TextBox
+        $txtUrl.Name = "txtUrl"
+        $txtUrl.Location = New-Object Drawing.Point(205,8)
+        $txtUrl.Anchor = "Left,Top,Right"
+        $txtUrl.Width = 850
+
+        # Go
+        $btnGo = New-Object System.Windows.Forms.Button
+        $btnGo.Text = "Go"
+        $btnGo.Width = 60
+        $btnGo.Anchor = "Top,Right"
+        $btnGo.Location = New-Object Drawing.Point(1065,5)
+
+        $toolbar.Controls.AddRange(@(
+            $btnBack,
+            $btnForward,
+            $btnRefresh,
+            $btnHome,
+            $btnGo,
+            $txtUrl
+        ))
+
+        # Status Bar
+        $statusBar = New-Object System.Windows.Forms.StatusStrip
+        $statusBar.Name = "statusBar"
+
+        $statusLabel = New-Object System.Windows.Forms.ToolStripStatusLabel
+        $statusLabel.Name = "statusLabel"
+        $statusLabel.Text = "Ready"
+
+        $statusBar.Items.Add($statusLabel)
+
+        # WebView2
+        $webview = New-Object Microsoft.Web.WebView2.WinForms.WebView2
+        $webview.Dock = "Fill"
+
+        $tabPage.Controls.Add($webview)
+        $tabPage.Controls.Add($toolbar)
+        $tabPage.Controls.Add($statusBar)
+        
+        $Navigate = {
+            param($Url)
+            #[System.Windows.Forms.MessageBox]::Show($Url, "url")
+            #[System.Windows.Forms.MessageBox]::Show($webview.Parent.Text, "webview")
+            if ([string]::IsNullOrWhiteSpace($Url)) {
+                return
+            }
+
+            try {
+                $currentUri = [System.Uri]$Url
+                $targeturl = $null
+                if($currentUri.Scheme -eq $null)
+                {
+                  $targeturl = "http://"+$Url
+                }else{
+                  $targeturl = $Url
+                }
+                if ($webview.CoreWebView2) {
+                    
+                    $txtUrl.Text = $targeturl
+                    $webview.CoreWebView2.Navigate($targeturl)
+                }
+            }
+            catch {
+                #[System.Windows.Forms.MessageBox]::Show($_.Exception.Message)
+                [System.Windows.Forms.MessageBox]::Show("Invalid URL format", "Error")
+            }
+        }.GetNewClosure()    
+        
+        # Event Go
+        $btnGo.Add_Click({
+            & $Navigate $txtUrl.Text
+        }.GetNewClosure())
+
+        # Enter Address Bar
+        $txtUrl.Add_KeyDown({
+            if ($_.KeyCode -eq "Enter") {
+                & $Navigate $txtUrl.Text
+            }
+        }.GetNewClosure())
+
+        # Back
+        $btnBack.Add_Click({
+            if ($webview.CanGoBack) {
+                $webview.GoBack()
+            }
+
+        }.GetNewClosure())
+
+        # Forward
+        $btnForward.Add_Click({
+            if ($webview.CanGoForward) {
+                $webview.GoForward()
+            }
+        }.GetNewClosure())
+
+        # Refresh
+        $btnRefresh.Add_Click({
+            $webview.Reload()
+        }.GetNewClosure())
+
+        # Home
+        $btnHome.Add_Click({
+            & $Navigate $HomePage
+        }.GetNewClosure())                 
+
+        $webview.add_CoreWebView2InitializationCompleted({
+            param($sender, $e)
+            
+            if ($e.IsSuccess) {
+                # Update the tab title when the page title changes
+                $sender.CoreWebView2.add_DocumentTitleChanged({
+                    param($coreSender, $eventArgs)
+                    $sender.Visible = $true
+                    $tabPage = $sender.Parent
+                    $tabPage.Text = $coreSender.DocumentTitle
+                }.GetNewClosure())
+
+                # Intercept new windows (target="_blank", window.open, or context menu)
+                $sender.CoreWebView2.add_NewWindowRequested({
+                    param($coreSender, $eventArgs)
+                    # 1. Cancel the default popup window
+                    $eventArgs.Handled = $true
+                    # 2. Open the requested URI in a new TabPage
+                    & $AddNewTab -Url $eventArgs.Uri
+                })
+                
+                # Event navigation starting
+                $sender.CoreWebView2.add_NavigationStarting({
+                    param($coreSender,$eventArgs)
+                    $sender.Visible = $true
+                    $tabPage = $sender.Parent
+                    $foundControls = $tabPage.Controls.Find("statusBar", $true)
+                    $statusBar = $foundControls[0]
+                    $foundControls = $statusBar.Items.Find("statusLabel", $true)                    
+                    $statusLabel = $foundControls[0]
+                    $statusLabel.Text = "Loading..."
+                    
+                    #intercept custom scheme uri
+                    if($eventArgs)
+                    {
+                        $uri = $eventArgs.Uri
+                        if ($uri.StartsWith("gossipsub://"))
+                        {
+                            $eventArgs.Cancel = $true
+                            $httpUrl = $uri -replace '^gossipsub://','http://gossipsub//'
+                            $uriBuilder = [System.UriBuilder]$uri
+                            $uriBuilder.Host = $uriBuilder.Host+".gossipsub.localhost"
+                            $uriBuilder.Scheme = "http"
+                            $updatedUrl = $uriBuilder.Uri.AbsoluteUri
+                            $coreSender.Navigate($updatedUrl)
+                        }      
+                    }
+                    else
+                    {
+                        Write-Host "NULL"
+                    }                     
+                }.GetNewClosure())
+                
+                # Event navigation completed
+                $sender.CoreWebView2.add_NavigationCompleted({
+                    $sender.Visible = $true
+                    $tabPage = $sender.Parent
+                    $foundControls = $tabPage.Controls.Find("statusBar", $true)
+                    $statusBar = $foundControls[0]
+                    $foundControls = $statusBar.Items.Find("statusLabel", $true)                    
+                    $statusLabel = $foundControls[0]
+                    $statusLabel.Text = "Done" 
+                    
+                    $foundControls = $tabPage.Controls.Find("txtUrl", $true)
+                    $txtUrl = $foundControls[0]
+                    
+                    # Event done for custom scheme
+                    $uri = $sender.Source.AbsoluteUri
+                    $currentUri = [System.Uri]$uri
+                    if ($currentUri.Scheme -eq "ipfs" -or $currentUri.Scheme -eq "dwebplorer") 
+                    {
+                          $txtUrl.Text = $uri
+                    }
+                    else
+                    {
+                        try {
+                            $uriBuilder = [System.UriBuilder]$uri
+                            $domain = $uriBuilder.Host
+                            $targetMark = [System.IO.Path]::GetExtension($domain)   
+                            $targetName = $null
+                            $targetExt = $null
+                            if($targetMark -eq ".localhost"){
+                                $truedomain = [System.IO.Path]::GetFileNameWithoutExtension($domain)
+                                $targetName = [System.IO.Path]::GetFileNameWithoutExtension($truedomain)
+                                $targetExt = [System.IO.Path]::GetExtension($truedomain)
+                                $targetExt = $targetExt -replace '^.',''
+                            }
+                            $uriBuilder.Host = $targetName
+                            $uriBuilder.Scheme = $targetExt
+                            $uriBuilder.Port = -1
+                            $updatedUrl = $uriBuilder.Uri.ToString()                                       
+                            
+                            if ($targetExt -eq "gossipsub")
+                            {
+                                $httpUrl = $uri -replace '^http://gossipsub//','gossipsub://'
+                                $txtUrl.Text = $updatedUrl
+                            }
+                            else
+                            {
+                                $txtUrl.Text = $uri
+                            }
+                        }
+                        catch 
+                        {
+                            Write-Host "NULL"
+                        }
+                    }                                   
+                }.GetNewClosure())
+                
+                # Intercept all scheme
+                $sender.CoreWebView2.AddWebResourceRequestedFilter(
+                    "*", 
+                    [Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext]::All
+                )  
+                
+                $proxy = [System.Net.WebProxy]::new("http://127.0.0.1:"+$hash.Port)
+                $handler = [System.Net.Http.HttpClientHandler]::new()
+                $handler.Proxy = $proxy
+                $handler.UseProxy = $true
+                $client = [System.Net.Http.HttpClient]::new($handler)                                 
+
+                # Web Resource Handler
+                $sender.CoreWebView2.add_WebResourceRequested({
+                
+                    param($coreSender, $reqArgs)
+
+                    $sender.Visible = $true
+                    
+                    $deferral = $reqArgs.GetDeferral()
+                    try
+                    {   
+                      $currentUri = [System.Uri]$reqArgs.Request.Uri
+                      if ($currentUri.Scheme -eq "dwebplorer") 
+                      {
+                            $domain = $currentUri.Host
+                            if($domain -eq "welcome")
+                            {
+                                  $htmlContent = "
+                                  <htmL>
+                                  <header>
+                                    <title>Welcome</title>
+                                  </header>
+                                  <body>
+                                    <h1>Welcome</h1>
+                                    <p>Supported Website</br>
+                                    ipfs://</br>
+                                    example : <a href ='ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq'>ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></br>
+                                    </p>
+                                  </body>
+                                  </html>
+                                  "
+                                  $bytes = [System.Text.Encoding]::UTF8.GetBytes($htmlContent)
+                                  $stream = New-Object System.IO.MemoryStream(,$bytes)
+                                  
+                                  # Buat response kustom
+                                  $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
+                                  $reqArgs.Response = $response                            
+                            }
+                      }
+                      elseif ($currentUri.Scheme -eq "ipfs") 
+                      {
+                            $uriBuilder = [System.UriBuilder]$reqArgs.Request.Uri
+                            $uriBuilder.Host = $uriBuilder.Host+".ipfs.localhost"
+                            $uriBuilder.Scheme = "http"
+                            $targetUri = $uriBuilder.Uri.AbsoluteUri
+                            
+                            $method = [System.Net.Http.HttpMethod]::new([string]$reqArgs.Request.Method)
+                            $reqMsg = [System.Net.Http.HttpRequestMessage]::new($method, $targetUri)
+
+                            # Copy Request Headers
+                            foreach ($header in $reqArgs.Request.Headers) {
+                                [void]$reqMsg.Headers.TryAddWithoutValidation($header.Key, $header.Value)
+                            }
+
+                            # Copy Body Content (for POST/PUT)
+                            if ($null -ne $reqArgs.Request.Content) {
+                                $reqMsg.Content = [System.Net.Http.StreamContent]::new($reqArgs.Request.Content)
+                            }
+
+                            # Send through proxy
+                            $respMsg = $client.SendAsync($reqMsg).GetAwaiter().GetResult()
+                            $respStream = $respMsg.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+
+                            # Build Response Headers
+                            $headerLines = [System.Collections.Generic.List[string]]::new()
+                            $headerLines.Add("Access-Control-Allow-Origin: *")
+
+                            foreach ($h in $respMsg.Headers) {
+                                $headerLines.Add("$($h.Key): $($h.Value -join ', ')")
+                            }
+                            foreach ($h in $respMsg.Content.Headers) {
+                                $headerLines.Add("$($h.Key): $($h.Value -join ', ')")
+                            }
+
+                            $reason = if ([string]::IsNullOrEmpty($respMsg.ReasonPhrase)) { "OK" } else { $respMsg.ReasonPhrase }
+
+                            # Assign response back to $eventArgs
+                            $reqArgs.Response = $sender.CoreWebView2.Environment.CreateWebResourceResponse(
+                                $respStream,
+                                [int]$respMsg.StatusCode,
+                                $reason,
+                                ($headerLines -join "`r`n")
+                            )
+                                              
+                      }
+                    }
+                    catch
+                    {
+                          # Return 502 Bad Gateway if the HTTP request fails
+                          $errStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($_.Exception.Message))
+                          $reqArgs.Response = $sender.CoreWebView2.Environment.CreateWebResourceResponse(
+                              $errStream, 502, "Bad Gateway", "Content-Type: text/plain"
+                          )                
+                    }
+                    finally
+                    {
+                      $deferral.Complete()
+                    }
+                }.GetNewClosure())
+                
+            }
+            else
+            {
+                Write-Host $e.InitializationException.Message
+                [System.Windows.Forms.MessageBox]::Show(
+                    $e.InitializationException.Message
+                )
+            }        
+        })
+        
+        $userDataFolder = Join-Path $env:TEMP "WebView2CustomSchemeDemo"  
+        
+        $schemeList = New-Object 'System.Collections.Generic.List[Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration]'
+        
+        $IpfsScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("ipfs")
+        $IpfsScheme.TreatAsSecure = $true
+        $IpfsScheme.HasAuthorityComponent = $true   
+        $IpfsScheme.AllowedOrigins.Add("*")
+        $schemeList.Add($IpfsScheme) 
+        
+        $dwebplorerScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("dwebplorer")
+        $dwebplorerScheme.TreatAsSecure = $true
+        $dwebplorerScheme.HasAuthorityComponent = $true   
+        $dwebplorerScheme.AllowedOrigins.Add("*")
+        $schemeList.Add($dwebplorerScheme)        
+
+        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)              
+               
+        $envObj = `
+        [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
+            $null,
+            $userDataFolder,
+            $WebView2Options
+        ).Result
+
+        $webview.EnsureCoreWebView2Async($envObj)    
+              
+        $webview.Source = [System.Uri]$Url        
+    }
+    
+    $form.add_Shown({ 
+        if($ArgumentData -eq "")
+        {
+            & $AddNewTab -Url $HomePage
+        }
+        elseif($ArgumentData -eq "#ArgumentData#")
+        {
+            & $AddNewTab -Url $HomePage
+        }
+        elseif ($ArgumentData.StartsWith("-"))
+        {
+            & $AddNewTab -Url $HomePage
+        }
+        else
+        {
+            & $AddNewTab -Url $ArgumentData
+        }
+        
+    })
+      
+    $hash.Form = $form
+
+    [void]$form.ShowDialog()
+    
+    Stop-Transcript
+    
+    
+    $hash.Shutdown = $true
+    while($hash.Shutdown)
+    {
+        Start-Sleep -Seconds 1
+        $Uri = "http://exit.server.localhost"
+        $Proxy = "http://127.0.0.1:"+$hash.Port
+        Invoke-RestMethod -Uri $Uri -Proxy $Proxy                    
+    }    
+    
+    
+    exit    
+  
+}
+
+#########################################################################################
+### (20261207) Main Program and Listener
+#########################################################################################
+$runspacePool = [runspacefactory]::CreateRunspacePool(1, 50)
+$runspacePool.ApartmentState = "STA"
+$runspacePool.Open()
+$jobs = [System.Collections.Generic.List[hashtable]]::new()
+
+# Create sync object between main handler and browser window
+$hash = [HashTable]::Synchronized(@{})
+$hash.Form = $null 
+$hash.Port = $null
+$hash.Shutdown = $null
+$hash.ShellFileName = $ShellFileName
+$hash.ScriptFileData = $ScriptFileData
+$hash.ArgumentData = $ArgumentData
+$hash.ParamData = $ParamData
+
+# Create browser window
+$ps = [powershell]::Create().AddScript($BrowserWindow).AddArgument($hash)
+$ps.RunspacePool = $runspacePool
+$jobs.Add(@{
+    Pipe   = $ps
+    Handle = $ps.BeginInvoke()
+})
+
+# Create listener with auto port
+$listener = $null
+while($true)
+{
+  $random = Get-Random -Minimum 49152 -Maximum 65535
+  $listenerTemp = [System.Net.HttpListener]::new()
+  $listenerTemp.Prefixes.Add("http://127.0.0.1:"+$random+"/")
+  try
+  {
+    $listenerTemp.Start()
+    $listener = $listenerTemp
+    $hash.Port = $random
+    Write-Host "Local Proxy Server running on http://127.0.0.1:"+$random
+    Write-Host "Press Ctrl+C to stop"
+    break
+  }
+  catch
+  {
+    # Do nothing
+  }
+}
+
+#########################################################################################
+### (20261207) Main Request Handler
+#########################################################################################
+$requestHandler = {
+    param($hash,$Context)
+
+    try {
+        $request = $Context.Request
+        $response = $Context.Response
+        
+        $RawUrl = $request.RawUrl
+        # Direct request to listener address
+        if($RawUrl.StartsWith("/"))
+        {
+                $response.StatusCode = 200
+                $buffer = [Text.Encoding]::UTF8.GetBytes("Dwebplorer")
+                $response.ContentType = "text/html; charset=utf-8"
+                $response.OutputStream.Write($buffer,0,$buffer.Length)
+                $response.OutputStream.Close()
+                return
+        }        
+       
+        $uriBuilder = [System.UriBuilder]$RawUrl
+        $domain = $uriBuilder.Host
+        # Request GET to localhost, need upgrade to support other method
+        if($domain -eq "127.0.0.1" -or $domain -eq "localhost")
+        {
+              $handler = New-Object System.Net.Http.HttpClientHandler
+              $client = New-Object System.Net.Http.HttpClient($handler)
+
+              $result = $client.GetAsync($RawUrl).Result
+              $bytes = $result.Content.ReadAsByteArrayAsync().Result
+
+              $response.StatusCode = [int]$result.StatusCode
+              $response.ContentType = $result.Content.Headers.ContentType.ToString()
+              $response.ContentLength64 = $bytes.Length
+
+              $response.OutputStream.Write($bytes,0,$bytes.Length)
+              $response.OutputStream.Close()
+
+              $client.Dispose()
+              return        
+        }
+        
+        #Reversve target url
+        $targetMark = [System.IO.Path]::GetExtension($domain)
+        $targetName = $null
+        $targetExt = $null
+        $targetUrl = $null
+        if($targetMark -eq ".localhost"){
+            $truedomain = [System.IO.Path]::GetFileNameWithoutExtension($domain)
+            $targetName = [System.IO.Path]::GetFileNameWithoutExtension($truedomain)
+            $targetExt = [System.IO.Path]::GetExtension($truedomain)
+            $targetExt = $targetExt -replace '^.',''
+            $uriBuilder.Scheme = $targetExt
+            $uriBuilder.Host = $targetName
+            $uriBuilder.Port = -1
+            $targetUrl = $uriBuilder.Uri.ToString()            
+        }else{
+            $targetUrl = $RawUrl
+        }
+
+        Write-Host "[$(Get-Date)] $targetUrl"
+        
+        if ($targetExt -eq "ipfs")
+        {       
+            $cid = $targetUrl -replace '://','/'
+            $RawUrl = "https://ipfs.filebase.io/"+$cid
+           
+            $handler = New-Object System.Net.Http.HttpClientHandler
+            $client = New-Object System.Net.Http.HttpClient($handler)
+
+            $result = $client.GetAsync($RawUrl).Result
+            $bytes = $result.Content.ReadAsByteArrayAsync().Result
+
+            $response.StatusCode = [int]$result.StatusCode
+            $response.ContentType = $result.Content.Headers.ContentType.ToString()
+            $response.ContentLength64 = $bytes.Length
+
+            $response.OutputStream.Write($bytes,0,$bytes.Length)
+            $response.OutputStream.Close()
+
+            $client.Dispose()
+            return                        
+        }
+        elseif ($targetExt -eq "server")
+        {
+            if ($targetName -eq "welcome")
+            {
+              $response.StatusCode = 200
+              $buffer = [Text.Encoding]::UTF8.GetBytes("Welcome")
+              $response.ContentType = "text/html; charset=utf-8"
+              $response.OutputStream.Write($buffer,0,$buffer.Length)
+              $response.OutputStream.Close() 
+              return            
+            }
+            elseif ($targetName -eq "exit")
+            {
+              $hash.Form.Close()
+              $hash.Shutdown = $true
+
+              $response.StatusCode = 200
+              $buffer = [Text.Encoding]::UTF8.GetBytes("Exit")
+              $response.OutputStream.Write($buffer,0,$buffer.Length)                
+              $response.OutputStream.Close()  
+              return                           
+            }              
+            else
+            {             
+              $response.StatusCode = 400
+              $buffer = [Text.Encoding]::UTF8.GetBytes("Invalid URL")
+              $response.OutputStream.Write($buffer,0,$buffer.Length)
+              $response.OutputStream.Close()
+              return
+            }
+        }        
+        else
+        {
+            $response.StatusCode = [int][System.Net.HttpStatusCode]::NotFound # 404
+            $response.Close()
+            return
+        }        
+        
+    }
+    catch {
+        $response = $Context.Response
+        $response.StatusCode = 500
+        $buffer = [Text.Encoding]::UTF8.GetBytes($_.Exception.Message)
+        $response.OutputStream.Write($buffer,0,$buffer.Length)
+        $response.Close()
+        return        
+    }
+    finally {
+        # Always close the output stream to complete the HTTP response
+        $Context.Response.OutputStream.Close()
+    }
+}
+
+#########################################################################################
+### (20261207) Main Loop
+#########################################################################################
+try {
+    # Start the first async listen task
+    $contextTask = $listener.GetContextAsync()
+
+    while ($listener.IsListening) {
+        # Wait briefly so Ctrl+C remains responsive in the console
+        if ($contextTask.Wait(200)) {
+            $context = $contextTask.Result
+            
+            # Immediately queue the next async listener before processing
+            $contextTask = $listener.GetContextAsync()
+
+            # Dispatch the request to the RunspacePool
+            $ps = [powershell]::Create().AddScript($requestHandler).AddArgument($hash).AddArgument($context)
+            $ps.RunspacePool = $runspacePool
+
+            $jobs.Add(@{
+                Pipe   = $ps
+                Handle = $ps.BeginInvoke()
+            })
+        }
+
+        # Clean up completed background runspaces to prevent memory leaks
+        for ($i = $jobs.Count - 1; $i -ge 0; $i--) {
+            if ($jobs[$i].Handle.IsCompleted) {
+                $jobs[$i].Pipe.EndInvoke($jobs[$i].Handle)
+                $jobs[$i].Pipe.Dispose()
+                $jobs.RemoveAt($i)
+            }
+        }
+        
+        if($hash.Shutdown)
+        {
+            $hash.Shutdown = $false
+            break
+        }
+    }
+}
+finally {
+    Write-Host "Shutting down listener..."
+    $listener.Stop()
+    $listener.Close()
+    $runspacePool.Close()
+    $runspacePool.Dispose()
+}
