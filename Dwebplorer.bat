@@ -32,7 +32,7 @@ EXIT /B %errorlevel%
 :endlauncher #>
 
 #########################################################################################
-### Data Variable
+### (20261206) Data Variable
 #########################################################################################
 param (
     [string]$ParamData
@@ -84,6 +84,7 @@ function Get-ShellIcon {
 #########################################################################################
 ### (20261206) Shortcut Creator
 #########################################################################################
+# Without VBScript that will be deprecated soon
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -159,6 +160,7 @@ if($ArgumentData -eq "-uninstall")
 {
     $scripturl = $null
     
+    # If contain default data mean this script run from installed script
     if($ScriptFileData -eq "#ScriptFileData#")
     {
         $scripturl = $AppFile
@@ -168,14 +170,15 @@ if($ArgumentData -eq "-uninstall")
         $scripturl = $ScriptFileData
     }
     
+    # Create a temporary copy in temp folder ( need to evalute is this needed? )
     $UninstallScriptFile = "$($env:TEMP)\Dwebplorer.bat"  
-
     Copy-Item $scripturl $env:TEMP -Force
 
     Start-Process -FilePath $UninstallScriptFile -ArgumentList "-uninstallnext" -WindowStyle Hidden
     exit
 }
 
+# Continue the uninstallation
 if($ArgumentData -eq "-uninstallnext")
 {
         
@@ -254,7 +257,7 @@ if((Test-Path $AppFile -PathType Leaf) -and (Test-Path $VersionFile -PathType Le
     $version = Get-Content -Path $VersionFile
     if($version -ne $VersionData)
     {
-        # Check if new version
+        # Check if running new version or not
         if([version]$VersionData -gt [version]$version)
         {
             Install-App
@@ -318,15 +321,16 @@ $BrowserWindow = {
                 Param($hash2)
                 $form = New-Object System.Windows.Forms.Form;
                 $form.Text = 'Setup Dwebplorer';
-                $form.Size = New-Object System.Drawing.Size(200,130);
+                $form.Size = New-Object System.Drawing.Size(300,150);
                 $form.StartPosition = 'CenterScreen';
                 $form.TopMost = $true
+                $form.Icon = $hash2.Icon
                 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
                 $form.Add_Shown({
                     $form.Activate()
                 })            
                 $label = New-Object System.Windows.Forms.Label;
-                $label.Text = 'Loading ...';
+                $label.Text = 'Setup Dwebplorer ...';
                 $label.Size = New-Object System.Drawing.Size(120,40);
                 $label.Location = New-Object System.Drawing.Point(80,60);
                 $form.Controls.Add($label);
@@ -335,7 +339,8 @@ $BrowserWindow = {
         }
 
         $hash2 = [HashTable]::Synchronized(@{})
-        $hash2.Form = $null    
+        $hash2.Form = $null  
+        $hash2.Icon = $hash.Icon  
         $RunspacePool = [RunspaceFactory]::CreateRunspacePool()
         $RunspacePool.ApartmentState = "STA"
         $RunspacePool.Open()
@@ -398,7 +403,6 @@ $BrowserWindow = {
     # Check installed WebView2 Runtime
     function Install-WebView2Runtime {
 
-
         $runtimeInstalled = $false
 
         $runtime1 = (Get-ItemProperty 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
@@ -439,17 +443,17 @@ $BrowserWindow = {
     $form.Text = "Dwebplorer"
     $form.Width = 1200
     $form.Height = 800
+    $form.Icon = $hash.Icon
     $form.StartPosition = "CenterScreen"
     $form.TopMost = $false
     
     $tabControl = New-Object System.Windows.Forms.TabControl
     $tabControl.Dock = [System.Windows.Forms.DockStyle]::Fill
-    $form.Controls.Add($tabControl)   
+    $form.Controls.Add($tabControl)          
     
     # Track tab numbering
     $script:TabCounter = 0 
     
-    #$HomePage = "ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq"
     $HomePage = "dwebplorer://welcome/"
     
     $AddNewTab = {
@@ -494,25 +498,54 @@ $BrowserWindow = {
         # Address Bar
         $txtUrl = New-Object System.Windows.Forms.TextBox
         $txtUrl.Name = "txtUrl"
-        $txtUrl.Location = New-Object Drawing.Point(205,8)
-        $txtUrl.Anchor = "Left,Top,Right"
-        $txtUrl.Width = 850
+        $txtUrl.Anchor = [System.Windows.Forms.AnchorStyles]"Top, Left, Right"
+        $txtUrl.Location = New-Object Drawing.Point(205,5)
+        $txtUrl.Width = 850            
+        
+        # Panel Right
+        $panelR = New-Object System.Windows.Forms.Panel
+        $panelR.Location = New-Object System.Drawing.Point(328, 328)
+        $panelR.Size = New-Object System.Drawing.Size(225, 72)
+        $panelR.Dock = [System.Windows.Forms.DockStyle]::Right
+        
+        # Panel Left
+        $panelL = New-Object System.Windows.Forms.Panel
+        $panelL.Location = New-Object System.Drawing.Point(328, 328)
+        $panelL.Size = New-Object System.Drawing.Size(104, 72)
+        $panelL.Dock = [System.Windows.Forms.DockStyle]::Fill        
 
         # Go
         $btnGo = New-Object System.Windows.Forms.Button
         $btnGo.Text = "Go"
         $btnGo.Width = 60
-        $btnGo.Anchor = "Top,Right"
-        $btnGo.Location = New-Object Drawing.Point(1065,5)
+        $btnGo.Location = New-Object Drawing.Point(5,5)
+        
+        # New Tab
+        $btnNew = New-Object System.Windows.Forms.Button
+        $btnNew.Text = "New"
+        $btnNew.Width = 60
+        $btnNew.Location = New-Object Drawing.Point(70,5) 
+        
+        # Close Tab
+        $btnClose = New-Object System.Windows.Forms.Button
+        $btnClose.Text = "Close"
+        $btnClose.Width = 60
+        $btnClose.Location = New-Object Drawing.Point(135,5)         
+        
+        $panelR.Controls.Add($btnGo)
+        $panelR.Controls.Add($btnNew)
+        $panelR.Controls.Add($btnClose)
 
-        $toolbar.Controls.AddRange(@(
+        $panelL.Controls.AddRange(@(
             $btnBack,
             $btnForward,
             $btnRefresh,
             $btnHome,
-            $btnGo,
-            $txtUrl
+            $txtUrl    
         ))
+        
+        $toolbar.Controls.Add($panelL)
+        $toolbar.Controls.Add($panelR)
 
         # Status Bar
         $statusBar = New-Object System.Windows.Forms.StatusStrip
@@ -532,10 +565,10 @@ $BrowserWindow = {
         $tabPage.Controls.Add($toolbar)
         $tabPage.Controls.Add($statusBar)
         
+        # Helper function to sanitise url before navigation
         $Navigate = {
             param($Url)
-            #[System.Windows.Forms.MessageBox]::Show($Url, "url")
-            #[System.Windows.Forms.MessageBox]::Show($webview.Parent.Text, "webview")
+
             if ([string]::IsNullOrWhiteSpace($Url)) {
                 return
             }
@@ -556,7 +589,6 @@ $BrowserWindow = {
                 }
             }
             catch {
-                #[System.Windows.Forms.MessageBox]::Show($_.Exception.Message)
                 [System.Windows.Forms.MessageBox]::Show("Invalid URL format", "Error")
             }
         }.GetNewClosure()    
@@ -565,7 +597,22 @@ $BrowserWindow = {
         $btnGo.Add_Click({
             & $Navigate $txtUrl.Text
         }.GetNewClosure())
-
+        
+        # Event New
+        $btnNew.Add_Click({
+            & $AddNewTab -Url $HomePage
+        }.GetNewClosure())    
+        
+        # Event Close
+        $btnClose.Add_Click({
+            if ($null -ne $tabControl.SelectedTab) {
+                $tabControl.TabPages.Remove($tabControl.SelectedTab)
+                if ($null -eq $tabControl.SelectedTab) {
+                    & $AddNewTab -Url $HomePage
+                }
+            }            
+        }.GetNewClosure())            
+        
         # Enter Address Bar
         $txtUrl.Add_KeyDown({
             if ($_.KeyCode -eq "Enter") {
@@ -613,9 +660,9 @@ $BrowserWindow = {
                 # Intercept new windows (target="_blank", window.open, or context menu)
                 $sender.CoreWebView2.add_NewWindowRequested({
                     param($coreSender, $eventArgs)
-                    # 1. Cancel the default popup window
+                    # Cancel the default popup window
                     $eventArgs.Handled = $true
-                    # 2. Open the requested URI in a new TabPage
+                    # Open the requested URI in a new TabPage
                     & $AddNewTab -Url $eventArgs.Uri
                 })
                 
@@ -717,7 +764,9 @@ $BrowserWindow = {
                 $handler = [System.Net.Http.HttpClientHandler]::new()
                 $handler.Proxy = $proxy
                 $handler.UseProxy = $true
-                $client = [System.Net.Http.HttpClient]::new($handler)                                 
+                $client = [System.Net.Http.HttpClient]::new($handler)
+                
+                $proxyaddress = "http://127.0.0.1:"+$hash.Port                                 
 
                 # Web Resource Handler
                 $sender.CoreWebView2.add_WebResourceRequested({
@@ -725,11 +774,16 @@ $BrowserWindow = {
                     param($coreSender, $reqArgs)
 
                     $sender.Visible = $true
+                    $tabPage = $sender.Parent
+                    $tabControl = $tabPage.Parent
+                    $form = $tabControl.Parent
                     
                     $deferral = $reqArgs.GetDeferral()
+                    $currentUri = [System.Uri]$reqArgs.Request.Uri
+                    $uriBuilder = [System.UriBuilder]$reqArgs.Request.Uri
+                    $deferralcomplete = $true
                     try
                     {   
-                      $currentUri = [System.Uri]$reqArgs.Request.Uri
                       if ($currentUri.Scheme -eq "dwebplorer") 
                       {
                             $domain = $currentUri.Host
@@ -752,12 +806,102 @@ $BrowserWindow = {
                                   $bytes = [System.Text.Encoding]::UTF8.GetBytes($htmlContent)
                                   $stream = New-Object System.IO.MemoryStream(,$bytes)
                                   
-                                  # Buat response kustom
+                                  # Custom response
                                   $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
                                   $reqArgs.Response = $response                            
                             }
                       }
-                      elseif ($currentUri.Scheme -eq "ipfs") 
+                      elseif ($currentUri.Scheme -eq "ipfs")
+                      {                            
+                            $deferralcomplete = $false
+                            $targetUri = $reqArgs.Request.Uri
+
+                            # Start non-blocking background PowerShell Runspace
+                            $ps = [PowerShell]::Create()
+                            $null = $ps.AddScript({
+                                param($uri,$proxyaddress)
+                                $uriBuilder = [System.UriBuilder]$uri
+                                $uriBuilder.Host = $uriBuilder.Host+".ipfs.localhost"
+                                $uriBuilder.Scheme = "http"
+                                $targetUri = $uriBuilder.Uri.AbsoluteUri
+                                $response = Invoke-WebRequest -Uri $targetUri -Proxy $proxyaddress -UseBasicParsing
+                                [byte[]]$buffer = $response.RawContentStream.ToArray()
+                                $contentType = $response.Headers['Content-Type'] | Select-Object -First 1
+                                $object = [ordered]@{
+                                    buffer  = $buffer
+                                    contentType = $contentType
+                                }
+                                return $object
+                            }).AddArgument($targetUri).AddArgument($proxyaddress)
+
+                            $asyncResult = $ps.BeginInvoke()
+
+                            # Poll completion inside the active WinForms message loop (runs on UI thread)
+                            $timer = New-Object System.Windows.Forms.Timer
+                            $timer.Interval = 25 # Check every 25ms without blocking UI
+
+                            # Store per-request state in Tag so concurrent requests don't collide
+                            $timer.Tag = @{
+                                PS          = $ps
+                                AsyncResult = $asyncResult
+                                ReqArgs     = $reqArgs
+                                Deferral    = $deferral
+                                CoreSender  = $coreSender
+                            }
+
+                            $timer.add_Tick({
+                                param($t, $tickArgs)
+                                $ctx = $t.Tag
+
+                                # Still running in background? Exit tick immediately so UI stays responsive
+                                if (-not $ctx.AsyncResult.IsCompleted) { return }
+
+                                # Stop timer right away so it doesn't fire again
+                                $t.Stop()
+
+                                try {
+                                    # Retrieve result from background Runspace
+                                    $object = $ctx.PS.EndInvoke($ctx.AsyncResult) | Select-Object -First 1
+
+                                    if ($object) {
+                                        $stream = [System.IO.MemoryStream]::new($object.buffer)
+                                        $contentType = $object.contentType
+
+                                        $ctx.ReqArgs.Response = $ctx.CoreSender.Environment.CreateWebResourceResponse(
+                                            $stream,
+                                            200,
+                                            "OK",
+                                            "Content-Type: $($contentType)"
+                                        )
+                                    }
+                                }
+                                catch {
+                                    Write-Host "WebResourceRequested Error: $($_.Exception.Message)" -ForegroundColor Red
+                                }
+                                finally {
+                                    # Always complete deferral and clean up resources
+                                    $ctx.Deferral.Complete()
+                                    $ctx.PS.Dispose()
+                                    $t.Dispose()
+                                }
+                            })
+
+                            $timer.Start()
+                      }                      
+                      elseif ($currentUri.Scheme -eq "ipfs3")
+                      {
+                            $uriBuilder = [System.UriBuilder]$reqArgs.Request.Uri
+                            $uriBuilder.Host = $uriBuilder.Host+".ipfs.localhost"
+                            $uriBuilder.Scheme = "http"
+                            $targetUri = $uriBuilder.Uri.AbsoluteUri
+                            $response = Invoke-WebRequest -Uri $targetUri -Proxy $proxyaddress -UseBasicParsing
+                            $memoryStream = $response.RawContentStream
+                            $memoryStream.Position = 0
+                            $contentType = $response.Headers['Content-Type'] | Select-Object -First 1
+                            $response = $coreSender.Environment.CreateWebResourceResponse($memoryStream, 200, "OK", "Content-Type: $($contentType)")
+                            $reqArgs.Response = $response 
+                      }
+                      elseif ($currentUri.Scheme -eq "ipfs2") 
                       {
                             $uriBuilder = [System.UriBuilder]$reqArgs.Request.Uri
                             $uriBuilder.Host = $uriBuilder.Host+".ipfs.localhost"
@@ -814,7 +958,10 @@ $BrowserWindow = {
                     }
                     finally
                     {
-                      $deferral.Complete()
+                        if($deferralcomplete)
+                        {
+                            $deferral.Complete()
+                        }
                     }
                 }.GetNewClosure())
                 
@@ -912,6 +1059,7 @@ $hash = [HashTable]::Synchronized(@{})
 $hash.Form = $null 
 $hash.Port = $null
 $hash.Shutdown = $null
+$hash.Icon = Get-ShellIcon -Index 014
 $hash.ShellFileName = $ShellFileName
 $hash.ScriptFileData = $ScriptFileData
 $hash.ArgumentData = $ArgumentData
@@ -1011,7 +1159,7 @@ $requestHandler = {
 
         Write-Host "[$(Get-Date)] $targetUrl"
         
-        if ($targetExt -eq "ipfs")
+        if ($targetExt -eq "ipfs1")
         {       
             $cid = $targetUrl -replace '://','/'
             $RawUrl = "https://ipfs.filebase.io/"+$cid
@@ -1032,6 +1180,23 @@ $requestHandler = {
             $client.Dispose()
             return                        
         }
+        elseif ($targetExt -eq "ipfs")
+        {       
+            $cid = $targetUrl -replace '://','/'
+            $RawUrl = "https://ipfs.filebase.io/"+$cid
+           
+            $res = Invoke-WebRequest -Uri $RawUrl -UseBasicParsing
+
+            $response.StatusCode = [int]$res.StatusCode
+            $response.ContentType = $res.Headers['Content-Type'] | Select-Object -First 1
+            $response.ContentLength64 = $res.RawContentStream.Length
+            $res.RawContentStream.Position = 0
+            $res.RawContentStream.CopyTo($response.OutputStream)
+            $response.OutputStream.Close()
+
+            $client.Dispose()
+            return                        
+        }        
         elseif ($targetExt -eq "server")
         {
             if ($targetName -eq "welcome")
