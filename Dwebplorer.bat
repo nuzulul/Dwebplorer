@@ -57,6 +57,25 @@ $ShellFileName = [System.IO.Path]::GetFileName((Get-Process -Id $PID).Path)
 $ShortcutWindowStyle = 7
 
 #########################################################################################
+### (20261208) Detect if instance already exist
+#########################################################################################
+$AppId = 'Dwebplorer'
+$CreatedNew = $false
+$script:SingleInstanceEvent = New-Object Threading.EventWaitHandle $true, ([Threading.EventResetMode]::ManualReset), "Local\$AppID", ([ref] $CreatedNew)
+if( -not $CreatedNew ) {
+    # Read saved port and make request
+    $RegPath = "HKCU:\Software\Dwebplorer"
+    if (Test-Path $RegPath) {
+        $Config = Get-ItemProperty -Path $RegPath
+        $Port = $Config.Port
+        $Uri = "http://message.server.localhost/?url="+$ArgumentData
+        $Proxy = "http://127.0.0.1:"+$Port
+        Invoke-WebRequest -Uri $Uri -Proxy $Proxy
+    }    
+    return
+    exit
+} 
+#########################################################################################
 ### (20261206) Icon Extractor
 #########################################################################################
 Add-Type -TypeDefinition @"
@@ -437,6 +456,8 @@ $BrowserWindow = {
 
     Install-WebView2Runtime
     
+    Add-Type -AssemblyName System.Web
+    
     # Create the main Form and TabControl
     [Windows.Forms.Application]::EnableVisualStyles()
     $form = New-Object System.Windows.Forms.Form
@@ -449,7 +470,28 @@ $BrowserWindow = {
     
     $tabControl = New-Object System.Windows.Forms.TabControl
     $tabControl.Dock = [System.Windows.Forms.DockStyle]::Fill
-    $form.Controls.Add($tabControl)          
+    $form.Controls.Add($tabControl) 
+    
+    #Check Message
+    $timer = New-Object System.Windows.Forms.Timer
+    $timer.Interval = 25
+    
+    $timer.Add_Tick({
+        if($hash.Message)
+        {
+            $url = $hash.Message
+            $hash.Message = $null
+            $uri = [System.Uri]$url
+            $params = [System.Web.HttpUtility]::ParseQueryString($uri.Query)
+            if($params["url"] -ne "")
+            {
+                & $AddNewTab -Url $params["url"]
+            }
+        }
+    })    
+    
+    $timer.Start()
+    $form.Add_FormClosed({ $timer.Dispose() })             
     
     # Track tab numbering
     $script:TabCounter = 0 
@@ -1059,6 +1101,7 @@ $hash = [HashTable]::Synchronized(@{})
 $hash.Form = $null 
 $hash.Port = $null
 $hash.Shutdown = $null
+$hash.Message = $null
 $hash.Icon = Get-ShellIcon -Index 014
 $hash.ShellFileName = $ShellFileName
 $hash.ScriptFileData = $ScriptFileData
@@ -1085,6 +1128,12 @@ while($true)
     $listenerTemp.Start()
     $listener = $listenerTemp
     $hash.Port = $random
+    # Save port to registry
+    $RegPath = "HKCU:\Software\Dwebplorer"
+    if (-not (Test-Path $RegPath)) {
+        New-Item -Path $RegPath -Force | Out-Null
+    }
+    New-ItemProperty -Path $RegPath -Name "Port" -Value $random -PropertyType String -Force | Out-Null    
     Write-Host "Local Proxy Server running on http://127.0.0.1:"+$random
     Write-Host "Press Ctrl+C to stop"
     break
@@ -1218,6 +1267,16 @@ $requestHandler = {
               $response.OutputStream.Write($buffer,0,$buffer.Length)                
               $response.OutputStream.Close()  
               return                           
+            }
+            elseif ($targetName -eq "message")
+            {
+              $hash.Message = $RawUrl
+              $hash.Form.TopMost = $true
+              $hash.Form.Activate()
+              $hash.Form.Focus()
+              $hash.Form.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+              $hash.Form.TopMost = $false
+              return
             }              
             else
             {             
