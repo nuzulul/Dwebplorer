@@ -231,9 +231,14 @@ function URL-Scheme-Registration
     New-ItemProperty -Path $BaseKey -Name "URL Protocol" -Value "" -PropertyType String -Force | Out-Null
     $CommandKey = "$BaseKey\shell\open\command"
     New-Item -Path $CommandKey -Force | Out-Null
-    $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";`""
+    $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"try{`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";}catch{Start-Process `\`"https://nuzulul.github.io/Dwebplorer/`\`";}`""
     Set-ItemProperty -Path $CommandKey -Name "(Default)" -Value $Command        
 }
+
+# URL Handler
+URL-Scheme-Registration -ProtocolName "ipfs"
+URL-Scheme-Registration -ProtocolName "ipns"
+URL-Scheme-Registration -ProtocolName "pubsub"
 
 #########################################################################################
 ### (20261206) Installation
@@ -242,10 +247,6 @@ function Install-App
 {
     if(Test-Path $ScriptFileData -PathType Leaf)
     {
-        # URL Handler
-        URL-Scheme-Registration -ProtocolName "ipfs"
-        URL-Scheme-Registration -ProtocolName "ipns"
-        URL-Scheme-Registration -ProtocolName "gossipsub"
         
         # Copy script
         New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
