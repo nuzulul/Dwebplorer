@@ -1094,11 +1094,10 @@ $BrowserWindow = {
     }
     
     $form.add_Shown({ 
+    
+        #[System.Windows.Forms.MessageBox]::Show($ArgumentData)
+        
         if($ArgumentData -eq "")
-        {
-            & $AddNewTab -Url $HomePage
-        }
-        elseif($ArgumentData -eq "#ArgumentData#")
         {
             & $AddNewTab -Url $HomePage
         }
