@@ -627,7 +627,8 @@ $BrowserWindow = {
                 if ($webview.CoreWebView2) {
                     
                     $txtUrl.Text = $targeturl
-                    $webview.CoreWebView2.Navigate($targeturl)
+                    #$webview.CoreWebView2.Navigate($targeturl)
+                    $webview.Source = [System.Uri]$targeturl
                 }
             }
             catch {
@@ -756,7 +757,7 @@ $BrowserWindow = {
                     # Event done for custom scheme
                     $uri = $sender.Source.AbsoluteUri
                     $currentUri = [System.Uri]$uri
-                    if ($currentUri.Scheme -eq "ipfs" -or $currentUri.Scheme -eq "dwebplorer") 
+                    if ($currentUri.Scheme -eq "ipfs" -or $currentUri.Scheme -eq "ipns" -or $currentUri.Scheme -eq "dwebplorer") 
                     {
                           $txtUrl.Text = $uri
                     }
@@ -853,17 +854,18 @@ $BrowserWindow = {
                                   $reqArgs.Response = $response                            
                             }
                       }
-                      elseif ($currentUri.Scheme -eq "ipfs")
+                      elseif ($currentUri.Scheme -eq "ipfs" -or $currentUri.Scheme -eq "ipns")
                       {                            
                             $deferralcomplete = $false
                             $targetUri = $reqArgs.Request.Uri
+                            $scheme = $currentUri.Scheme
 
                             # Start non-blocking background PowerShell Runspace
                             $ps = [PowerShell]::Create()
                             $null = $ps.AddScript({
-                                param($uri,$proxyaddress)
+                                param($uri,$scheme,$proxyaddress)
                                 $uriBuilder = [System.UriBuilder]$uri
-                                $uriBuilder.Host = $uriBuilder.Host+".ipfs.localhost"
+                                $uriBuilder.Host = $uriBuilder.Host+"."+$scheme+".localhost"
                                 $uriBuilder.Scheme = "http"
                                 $targetUri = $uriBuilder.Uri.AbsoluteUri
                                 $response = Invoke-WebRequest -Uri $targetUri -Proxy $proxyaddress -UseBasicParsing
@@ -874,7 +876,7 @@ $BrowserWindow = {
                                     contentType = $contentType
                                 }
                                 return $object
-                            }).AddArgument($targetUri).AddArgument($proxyaddress)
+                            }).AddArgument($targetUri).AddArgument($scheme).AddArgument($proxyaddress)
 
                             $asyncResult = $ps.BeginInvoke()
 
@@ -889,6 +891,8 @@ $BrowserWindow = {
                                 ReqArgs     = $reqArgs
                                 Deferral    = $deferral
                                 CoreSender  = $coreSender
+                                Source      = $sender.Source
+                                Url         = $reqArgs.Request.Uri
                             }
 
                             $timer.add_Tick({
@@ -918,7 +922,14 @@ $BrowserWindow = {
                                     }
                                 }
                                 catch {
-                                    Write-Host "WebResourceRequested Error: $($_.Exception.Message)" -ForegroundColor Red
+                                    #Write-Host "WebResourceRequested Error: $($_.Exception.Message)" -ForegroundColor Red   
+                                    if($ctx.Url -eq $ctx.Source){
+                                        $errStream = [System.IO.MemoryStream]::new([System.Text.Encoding]::UTF8.GetBytes($_.Exception.Message))
+                                        $ctx.ReqArgs.Response = $ctx.CoreSender.Environment.CreateWebResourceResponse(
+                                            #$errStream, 502, "Bad Gateway", "Content-Type: text/plain"
+                                            $null,502,"Bad Gateway",$null
+                                        )  
+                                    }                              
                                 }
                                 finally {
                                     # Always complete deferral and clean up resources
@@ -1026,6 +1037,12 @@ $BrowserWindow = {
         $IpfsScheme.HasAuthorityComponent = $true   
         $IpfsScheme.AllowedOrigins.Add("*")
         $schemeList.Add($IpfsScheme) 
+
+        $IpnsScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("ipns")
+        $IpnsScheme.TreatAsSecure = $true
+        $IpnsScheme.HasAuthorityComponent = $true   
+        $IpnsScheme.AllowedOrigins.Add("*")
+        $schemeList.Add($IpnsScheme) 
         
         $dwebplorerScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("dwebplorer")
         $dwebplorerScheme.TreatAsSecure = $true
@@ -1208,10 +1225,10 @@ $requestHandler = {
 
         Write-Host "[$(Get-Date)] $targetUrl"
         
-        if ($targetExt -eq "ipfs1")
+        if ($targetExt -eq "ipfs" -or $targetExt -eq "ipns")
         {       
-            $cid = $targetUrl -replace '://','/'
-            $RawUrl = "https://ipfs.filebase.io/"+$cid
+            $target = $targetUrl -replace '://','/'
+            $RawUrl = "https://ipfs.filebase.io/"+$target
            
             $handler = New-Object System.Net.Http.HttpClientHandler
             $client = New-Object System.Net.Http.HttpClient($handler)
@@ -1229,10 +1246,10 @@ $requestHandler = {
             $client.Dispose()
             return                        
         }
-        elseif ($targetExt -eq "ipfs")
+        elseif ($targetExt -eq "ipfs1" -or $targetExt -eq "ipns1")
         {       
-            $cid = $targetUrl -replace '://','/'
-            $RawUrl = "https://ipfs.filebase.io/"+$cid
+            $target = $targetUrl -replace '://','/'
+            $RawUrl = "https://ipfs.filebase.io/"+$target
            
             $res = Invoke-WebRequest -Uri $RawUrl -UseBasicParsing
 
@@ -1289,7 +1306,8 @@ $requestHandler = {
         }        
         else
         {
-            $response.StatusCode = [int][System.Net.HttpStatusCode]::NotFound # 404
+            #$response.StatusCode = [int][System.Net.HttpStatusCode]::NotFound # 404
+            $response.StatusCode = 502
             $response.Close()
             return
         }        
