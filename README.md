@@ -3,9 +3,9 @@ A Truly Decentralized P2P Web Browser, Supporting IPFS and IPNS Protocols
 
 ![screenshot.png](screenshot.png)
 
-Platform : Windows
+Download : 
 
-Download : [https://github.com/nuzulul/Dwebplorer/zipball/main](https://github.com/nuzulul/Dwebplorer/zipball/main)
+* [Windows 10/11](https://github.com/nuzulul/Dwebplorer/zipball/main)
 
 Supported Website :
 
