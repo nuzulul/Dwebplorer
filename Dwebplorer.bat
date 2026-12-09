@@ -200,6 +200,9 @@ if($ArgumentData -eq "-uninstall")
 # Continue the uninstallation
 if($ArgumentData -eq "-uninstallnext")
 {
+        # Remove Uninstaller Registry
+        $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dwebplorer"
+        Remove-Item -Path $path -Recurse -Force
         
         Remove-Item -Path $MenuFolder -Recurse -Force
         Remove-Item $AppFile -Force
@@ -266,7 +269,19 @@ function Install-App
         
         # Shortcut Uninstall
         $ShortcutArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"'+$AppFile+'\" -Encoding UTF8 -Raw;$raw = $raw -replace \"#ArgumentData#\",\"-uninstall\"; Invoke-Expression \"$raw\";"'
-        Create-Shortcut $ShortcutUninstall $ShellFileName $ShortcutArguments $AppIconPath $AppIconIndex $ShortcutWindowStyle $AppDescription
+        #Create-Shortcut $ShortcutUninstall $ShellFileName $ShortcutArguments $AppIconPath $AppIconIndex $ShortcutWindowStyle $AppDescription
+        
+        # Create Uninstaller Registry
+        $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"try{`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"-uninstall`\`";Invoke-Expression `\`"`$raw`\`";}catch{Start-Process `\`"https://nuzulul.github.io/Dwebplorer/`\`";}`""
+        $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dwebplorer"
+        New-Item -Path $path -Force | Out-Null
+        New-ItemProperty -Path $path -Name "DisplayName" -Value "Dwebplorer" -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $path -Name "DisplayVersion" -Value $VersionData -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $path -Name "Publisher" -Value "Narojil Studio" -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $path -Name "DisplayIcon" -Value $AppIcon -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $path -Name "UninstallString" -Value $Command -PropertyType String -Force | Out-Null
+        New-ItemProperty -Path $path -Name "NoModify" -Value 1 -PropertyType DWord -Force | Out-Null
+        New-ItemProperty -Path $path -Name "NoRepair" -Value 1 -PropertyType DWord -Force | Out-Null        
 
     }
 }
