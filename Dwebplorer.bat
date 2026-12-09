@@ -1105,9 +1105,13 @@ $BrowserWindow = {
         {
             & $AddNewTab -Url $HomePage
         }
-        else
+        elseif(([System.Uri]$ArgumentData).AbsoluteURI -ne $null)
         {
             & $AddNewTab -Url $ArgumentData
+        }
+        else
+        {
+            & $AddNewTab -Url $HomePage
         }
         
     })
