@@ -876,20 +876,73 @@ $BrowserWindow = {
                             $domain = $currentUri.Host
                             if($domain -eq "welcome")
                             {
-                                  $htmlContent = "
+                                  $htmlContent = '
                                   <htmL>
                                   <header>
                                     <title>Welcome</title>
+                                    <style>
+                                      body {
+                                        font-family: Arial, Helvetica, sans-serif;
+                                      }
+                                      
+                                      a,a:visited {
+                                        text-decoration:none;
+                                        color: #0000EE;
+                                      }
+                                      
+                                      table {
+                                        border-collapse: collapse;
+                                      }
+
+                                      td, th {
+                                        border: 1px solid #ddd;
+                                        padding: 8px;
+                                      }
+
+                                      tr:nth-child(even){background-color: #f2f2f2;}
+
+                                      tr:hover {background-color: #ddd;}
+
+                                      th {
+                                        padding-top: 12px;
+                                        padding-bottom: 12px;
+                                        text-align: left;
+                                        background-color: #04AA6D;
+                                        color: white;
+                                      }
+                                    </style>
                                   </header>
                                   <body>
-                                    <h1>Welcome</h1>
-                                    <p>Supported Website</br>
-                                    ipfs://</br>
-                                    example : <a href ='ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq'>ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></br>
-                                    </p>
+                                      <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;margin-top:50px;">
+                                      <h1>Welcome to Dwebplorer</h1>
+                                      <h4>A Truly Decentralized P2P Web Browser</h4>
+                                      <p>Supported Website</p>
+                                      <table>
+                                        <tr>
+                                          <th>Protocol</th>
+                                          <th>Example</th>
+                                        <tr>
+                                        <tr>
+                                          <td>IPFS</td>
+                                          <td><a href ="ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq">ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></td>
+                                        <tr>
+                                        <tr>
+                                          <td>IPNS</td>
+                                          <td><a href ="ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2">ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2</a></td>
+                                        <tr>
+                                        <tr>
+                                          <td>DNSLink</td>
+                                          <td><a href ="ipns://ipfs.tech">ipns://ipfs.tech</a></td>
+                                        <tr>
+                                        <tr>
+                                          <td>ENS</td>
+                                          <td><a href ="ipns://vitalik.eth">ipns://vitalik.eth</a></td>
+                                        <tr>
+                                      </table>
+                                      </div>
                                   </body>
                                   </html>
-                                  "
+                                  '
                                   $bytes = [System.Text.Encoding]::UTF8.GetBytes($htmlContent)
                                   $stream = New-Object System.IO.MemoryStream(,$bytes)
                                   
