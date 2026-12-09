@@ -483,7 +483,7 @@ $BrowserWindow = {
             $hash.Message = $null
             $uri = [System.Uri]$url
             $params = [System.Web.HttpUtility]::ParseQueryString($uri.Query)
-            if($params["url"] -ne "")
+            if($params["url"] -ne "" -and !($params["url"].StartsWith("-")))
             {
                 & $AddNewTab -Url $params["url"]
             }
@@ -708,6 +708,34 @@ $BrowserWindow = {
                     # Open the requested URI in a new TabPage
                     & $AddNewTab -Url $eventArgs.Uri
                 })
+                
+                $sender.CoreWebView2.add_ContextMenuRequested({
+                    param($coreSender, $e)
+
+                    $menuItems = $e.MenuItems
+
+                    for ($i = 0; $i -lt $menuItems.Count; $i++) {
+                        if ($menuItems[$i].Name -eq "openLinkInNewWindow") {
+
+                            $linkUri = $e.ContextMenuTarget.LinkUri
+
+                            $newTabItem = $coreSender.Environment.CreateContextMenuItem(
+                                "Open link in new &tab",
+                                $null, # System.IO.Stream for a custom icon
+                                [Microsoft.Web.WebView2.Core.CoreWebView2ContextMenuItemKind]::Command
+                            )
+
+                            $newTabItem.add_CustomItemSelected({
+                                & $AddNewTab -Url $linkUri
+                            }.GetNewClosure())
+
+                            $menuItems.RemoveAt($i)
+                            $menuItems.Insert($i, $newTabItem)
+                            break
+                        }
+                    }
+                })
+                
                 
                 # Event navigation starting
                 $sender.CoreWebView2.add_NavigationStarting({
@@ -1060,7 +1088,8 @@ $BrowserWindow = {
         ).Result
 
         $webview.EnsureCoreWebView2Async($envObj)    
-              
+        
+        $txtUrl.Text = $Url      
         $webview.Source = [System.Uri]$Url        
     }
     
@@ -1291,6 +1320,7 @@ $requestHandler = {
               $hash.Form.TopMost = $true
               $hash.Form.Activate()
               $hash.Form.Focus()
+              $hash.Form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized
               $hash.Form.WindowState = [System.Windows.Forms.FormWindowState]::Normal
               $hash.Form.TopMost = $false
               return
