@@ -877,12 +877,16 @@ $BrowserWindow = {
                             if($domain -eq "welcome")
                             {
                                   $htmlContent = '
+                                  <!DOCTYPE html>
                                   <htmL>
                                   <header>
                                     <title>Welcome</title>
                                     <style>
                                       body {
                                         font-family: Arial, Helvetica, sans-serif;
+                                        font-size:1em;
+                                        background:#333333;
+                                        color:#ffffff;
                                       }
                                       
                                       a,a:visited {
@@ -892,11 +896,13 @@ $BrowserWindow = {
                                       
                                       table {
                                         border-collapse: collapse;
+                                        background:#ffffff;
+                                        color:#000000;
                                       }
 
                                       td, th {
                                         border: 1px solid #ddd;
-                                        padding: 8px;
+                                        padding: 5px;
                                       }
 
                                       tr:nth-child(even){background-color: #f2f2f2;}
@@ -904,41 +910,73 @@ $BrowserWindow = {
                                       tr:hover {background-color: #ddd;}
 
                                       th {
-                                        padding-top: 12px;
-                                        padding-bottom: 12px;
-                                        text-align: left;
-                                        background-color: #04AA6D;
+                                        padding-top: 5px;
+                                        padding-bottom: 5px;
+                                        text-align: center;
+                                        background-color: #282828;
                                         color: white;
                                       }
                                     </style>
                                   </header>
                                   <body>
-                                      <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;margin-top:50px;">
-                                      <h1>Welcome to Dwebplorer</h1>
-                                      <h4>A Truly Decentralized P2P Web Browser</h4>
-                                      <p>Supported Website</p>
-                                      <table>
-                                        <tr>
-                                          <th>Protocol</th>
-                                          <th>Example</th>
-                                        <tr>
-                                        <tr>
-                                          <td>IPFS</td>
-                                          <td><a href ="ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq">ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></td>
-                                        <tr>
-                                        <tr>
-                                          <td>IPNS</td>
-                                          <td><a href ="ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2">ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2</a></td>
-                                        <tr>
-                                        <tr>
-                                          <td>DNSLink</td>
-                                          <td><a href ="ipns://ipfs.tech">ipns://ipfs.tech</a></td>
-                                        <tr>
-                                        <tr>
-                                          <td>ENS</td>
-                                          <td><a href ="ipns://vitalik.eth">ipns://vitalik.eth</a></td>
-                                        <tr>
-                                      </table>
+                                      <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
+                                          <div class="main" style="background:#3D3D3D;border-radius:10px 10px 10px 10px;padding:30px;">
+                                            <p>
+                                              <span style="display:inline-block;width:100%;text-align:center;font-size:1.5rem;font-weight:bold;">Dwebplorer</span></br>
+                                              <span style="display:inline-block;width:100%;text-align:center;font-size:1.1rem;font-weight:bold;">A Truly Decentralized P2P Web Browser</span></br></br>
+                                              <span style="display:inline-block;width:100%;text-align:center;">Supported Website Protocols</span>
+                                            </p>
+                                            <table>
+                                              <tr>
+                                                <th colspan="3">IPFS - InterPlanetary File System</th>
+                                              </tr>
+                                              <tr>
+                                                <td>IPFS Format</td>
+                                                <td><a href ="ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq">ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></td>
+                                                <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/">Standard</a></td>
+                                              </tr>
+                                              <!--<tr>
+                                                <td>IPFS Docs</td>
+                                                <td><a href ="ipfs://bafybeieva67sj7hiiywi4kxsamcc2t2y2pptni2ki6gu63azj3pkznbzna">ipfs://bafybeieva67sj7hiiywi4kxsamcc2t2y2pptni2ki6gu63azj3pkznbzna</a></td>
+                                              </tr>
+                                              <tr>
+                                                <td>Wikipedia</td>
+                                                <td><a href ="ipfs://bafybeiaysi4s6lnjev27ln5icwm6tueaw2vdykrtjkwiphwekaywqhcjze">ipfs://bafybeiaysi4s6lnjev27ln5icwm6tueaw2vdykrtjkwiphwekaywqhcjze</a></td>
+                                              </tr>
+                                              <tr>-->
+                                                <th colspan="3">IPNS - InterPlanetary Name System</th>
+                                              <tr>
+                                              <tr>
+                                                <td>IPNS Format</td>
+                                                <td><a href ="ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2">ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2</a></td>
+                                                <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/">Standard</a></td>
+                                              </tr>
+                                              <tr>
+                                                <th colspan="3">DNSLink - Domain Name System Link</th>
+                                              </tr>
+                                              <!--<tr>
+                                                <td>IPFS Docs</td>
+                                                <td><a href ="ipns://ipfs.tech">ipns://ipfs.tech</a></td>
+                                              </tr>-->
+                                              <tr>
+                                                <td>DNSLink Format</td>
+                                                <td><a href="ipns://en.wikipedia-on-ipfs.org">ipns://en.wikipedia-on-ipfs.org</a></td>
+                                                <td><a href ="ipfs://bafybeiberqn7oisczeniv27afuqlcuk43gcn773p2gyzrpkunj62cm2jgm">Standard</a></td>
+                                              </tr>
+                                              <tr>
+                                                <th colspan="3">ENS - Ethereum Name Service</th>
+                                              </tr>
+                                              <tr>
+                                                <td>ENS Format</td>
+                                                <td><a href ="ipns://vitalik.eth">ipns://vitalik.eth</a></td>
+                                                <td><!-- <a href ="">Standard</a> --></td>
+                                              </tr>
+                                              <!--<tr>
+                                                <td>Simple Page</td>
+                                                <td><a href ="ipns://simplepage.eth">ipns://simplepage.eth</a></td>
+                                              </tr>-->
+                                            </table>
+                                          </div>
                                       </div>
                                   </body>
                                   </html>
@@ -1026,6 +1064,11 @@ $BrowserWindow = {
                                             #$errStream, 502, "Bad Gateway", "Content-Type: text/plain"
                                             $null,502,"Bad Gateway",$null
                                         )  
+                                    }else{
+                                        #[System.Windows.Forms.MessageBox]::Show($ctx.ReqArgs.RequestedSourceKind)
+                                        $ctx.ReqArgs.Response = $ctx.CoreSender.Environment.CreateWebResourceResponse(
+                                            $null,502,"Bad Gateway",$null
+                                        )
                                     }                              
                                 }
                                 finally {
@@ -1119,9 +1162,7 @@ $BrowserWindow = {
             else
             {
                 Write-Host $e.InitializationException.Message
-                [System.Windows.Forms.MessageBox]::Show(
-                    $e.InitializationException.Message
-                )
+                [System.Windows.Forms.MessageBox]::Show($e.InitializationException.Message)
             }        
         })
         
