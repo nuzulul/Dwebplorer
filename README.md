@@ -5,7 +5,7 @@ A Truly Decentralized P2P Web Browser, Supporting IPFS and IPNS Protocols
 
 ## About
 
-The Dwebplorer browser is dedicated to supporting the development of the decentralized web (dweb), making it easily accessible to everyone. This browser prioritizes privacy, security, and free will—contrasting with the ease of access offered by the centralized web, which remains vulnerable to hacking and censorship.
+Dwebplorer is a browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom over the ease of access offered by the centralized web which is highly susceptible to attacks and censorship.
 
 ## Download
 
@@ -34,10 +34,10 @@ The Dwebplorer browser is dedicated to supporting the development of the decentr
 
 ## Similiar Browsers
 
-* [Agregore Browser](https://github.com/AgregoreWeb/agregore-browser)
+* [Agregore](https://github.com/AgregoreWeb/agregore-browser)
 
-* [PeerSky Browser](https://github.com/p2plabsxyz/peersky-browser)
+* [PeerSky](https://github.com/p2plabsxyz/peersky-browser)
 
-* [Hybrid Browser](https://github.com/HybridWare/hybrid-browser)
+* [Hybrid](https://github.com/HybridWare/hybrid-browser)
 
-* [Galacteek Browser](https://gitlab.com/galacteek/galacteek)
+* [Galacteek](https://gitlab.com/galacteek/galacteek)
