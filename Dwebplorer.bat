@@ -27,7 +27,7 @@ echo # A native browser for p2p decentralized website                           
 echo # https://nuzulul.github.io/Dwebplorer/                                            #
 echo ####################################################################################
 
-start "" %PS_CMD% -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
+start "" %PS_CMD% -NoProfile -WindowStyle Normal -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
 EXIT /B %errorlevel%
 :endlauncher #>
 
@@ -1188,7 +1188,14 @@ $BrowserWindow = {
         $dwebplorerScheme.AllowedOrigins.Add("*")
         $schemeList.Add($dwebplorerScheme)        
 
-        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)              
+        # Route all traffic to proxy
+        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
+        
+        # Block DNS and IP request except local
+        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--disable-features=AsyncDns --host-resolver-rules=`"MAP * 0.0.0.0, EXCLUDE 127.0.0.1, EXCLUDE localhost`"", $null, $null, $false, $schemeList)
+        
+        # Block DNS only
+        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`"", $null, $null, $false, $schemeList)               
                
         $envObj = `
         [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
@@ -1317,12 +1324,49 @@ $requestHandler = {
         # Direct request to listener address
         if($RawUrl.StartsWith("/"))
         {
-                $response.StatusCode = 200
-                $buffer = [Text.Encoding]::UTF8.GetBytes("Dwebplorer")
-                $response.ContentType = "text/html; charset=utf-8"
-                $response.OutputStream.Write($buffer,0,$buffer.Length)
-                $response.OutputStream.Close()
-                return
+                if($RawUrl -eq "/pac")
+                {
+                  $pac = '
+                            function FindProxyForURL(url, host) {
+                                // Strip port if included in host
+                                var cleanHost = host.replace(/:\d+$/, "");
+
+                                // Bypass localhost and plain hostnames
+                                if (isPlainHostName(cleanHost) || cleanHost === "localhost") {
+                                    return "DIRECT";
+                                }
+
+                                // Bypass all IPv4 addresses (e.g., 127.0.0.1, 192.168.1.1, 8.8.8.8)
+                                var ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+                                if (ipv4Regex.test(cleanHost)) {
+                                    return "DIRECT";
+                                }
+
+                                // Bypass all IPv6 addresses (usually enclosed in brackets like [::1])
+                                if (cleanHost.indexOf(":") !== -1) {
+                                    return "DIRECT";
+                                }
+
+                                // Route all other domain names to your local proxy/server
+                                return "PROXY 127.0.0.1:8080";
+                            }
+                  '
+                  $response.StatusCode = 200
+                  $buffer = [Text.Encoding]::UTF8.GetBytes($pac)
+                  $response.ContentType = "text/plain"
+                  $response.OutputStream.Write($buffer,0,$buffer.Length)
+                  $response.OutputStream.Close()
+                  return
+                }
+                else
+                {
+                  $response.StatusCode = 200
+                  $buffer = [Text.Encoding]::UTF8.GetBytes("Dwebplorer")
+                  $response.ContentType = "text/html; charset=utf-8"
+                  $response.OutputStream.Write($buffer,0,$buffer.Length)
+                  $response.OutputStream.Close()
+                  return
+                }
         }        
        
         $uriBuilder = [System.UriBuilder]$RawUrl
