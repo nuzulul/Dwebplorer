@@ -5,7 +5,7 @@ A Truly Decentralized P2P Web Browser, Supporting IPFS and IPNS Protocols
 
 ## About
 
-Dwebplorer is a browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom over the ease of access offered by the centralized web which is highly susceptible to attacks and censorship.
+Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom. Therefore, this browser is designed to support access exclusively to IPFS- and IPNS-based websites; access to DNS-based websites is not supported.
 
 ## Download
 
@@ -13,13 +13,13 @@ Dwebplorer is a browser dedicated to the decentralized web (dweb) ecosystem, pri
 
 ## Supported Websites
 
-* IPFS Format = [ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq](ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq)
+✅ IPFS Format = [ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq](ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq)
 
-* IPNS Format = [ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2](ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2)
+✅ IPNS Format = [ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/](ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/)
 
-* DNSLink Format = [ipns://en.wikipedia-on-ipfs.org](ipns://en.wikipedia-on-ipfs.org)
+✅ DNSLink Format = [ipns://en.wikipedia-on-ipfs.org](ipns://en.wikipedia-on-ipfs.org)
 
-* ENS Format = [ipns://vitalik.eth](ipns://vitalik.eth)
+✅ ENS Format = [ipns://vitalik.eth](ipns://vitalik.eth)
 
 ## Protocol Standards
 
@@ -29,10 +29,10 @@ Dwebplorer is a browser dedicated to the decentralized web (dweb) ecosystem, pri
 
 * [DNSLink Standard](https://dnslink.dev/)
 
-* [ENS Protocol](https://docs.ens.domains/learn/protocol)
+* [ENS + IPFS](https://support.ens.domains/en/articles/17452873-add-a-decentralised-website-to-your-name)
 
 
-## Similiar Browsers
+## Similiar IPFS Browsers
 
 * [Agregore](https://github.com/AgregoreWeb/agregore-browser)
 
@@ -41,3 +41,7 @@ Dwebplorer is a browser dedicated to the decentralized web (dweb) ecosystem, pri
 * [Hybrid](https://github.com/HybridWare/hybrid-browser)
 
 * [Galacteek](https://gitlab.com/galacteek/galacteek)
+
+## Awesome dweb
+
+[https://github.com/nuzulul/awesome-dweb](https://github.com/nuzulul/awesome-dweb)

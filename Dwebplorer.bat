@@ -27,7 +27,7 @@ echo # A native browser for p2p decentralized website                           
 echo # https://nuzulul.github.io/Dwebplorer/                                            #
 echo ####################################################################################
 
-start "" %PS_CMD% -NoProfile -WindowStyle Normal -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
+start "" %PS_CMD% -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
 EXIT /B %errorlevel%
 :endlauncher #>
 
@@ -486,6 +486,7 @@ $BrowserWindow = {
     
     $tabControl = New-Object System.Windows.Forms.TabControl
     $tabControl.Dock = [System.Windows.Forms.DockStyle]::Fill
+	$tabControl.ShowToolTips = $true
     $form.Controls.Add($tabControl) 
     
     #Check Message
@@ -668,7 +669,10 @@ $BrowserWindow = {
                 $tabControl.TabPages.Remove($tabControl.SelectedTab)
                 if ($null -eq $tabControl.SelectedTab) {
                     & $AddNewTab -Url $HomePage
-                }
+                }else{
+					$lastTab = $tabControl.TabPages[-1]
+					$tabControl.SelectedTab = $lastTab
+				}
             }            
         }.GetNewClosure())            
         
@@ -713,7 +717,13 @@ $BrowserWindow = {
                     param($coreSender, $eventArgs)
                     $sender.Visible = $true
                     $tabPage = $sender.Parent
-                    $tabPage.Text = $coreSender.DocumentTitle
+					$fullTitle = $coreSender.DocumentTitle+" | "+$sender.Source.AbsoluteUri
+					$tabPage.ToolTipText = $fullTitle
+					if ($fullTitle.Length -gt 20) {
+						$tabPage.Text = $fullTitle.Substring(0, 17) + "..."
+					} else {
+						$tabPage.Text = $fullTitle
+					}
                 }.GetNewClosure())
 
                 # Intercept new windows (target="_blank", window.open, or context menu)
@@ -933,7 +943,7 @@ $BrowserWindow = {
                                               <tr>
                                                 <td>IPFS Format</td>
                                                 <td><a href ="ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq">ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></td>
-                                                <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/">Standard</a></td>
+                                                <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/ipfs-uri/">Standard</a></td>
                                               </tr>
                                               <!--<tr>
                                                 <td>IPFS Docs</td>
@@ -948,8 +958,8 @@ $BrowserWindow = {
                                               <tr>
                                               <tr>
                                                 <td>IPNS Format</td>
-                                                <td><a href ="ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2">ipns://k2k4r8oyjnz5a23dt51b93gqtne1wtx5kndrlltsv2s3zyw1q37v95t2</a></td>
-                                                <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/">Standard</a></td>
+                                                <td><a href ="ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/">ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/</a></td>
+                                                <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/ipns-uri/">Standard</a></td>
                                               </tr>
                                               <tr>
                                                 <th colspan="3">DNSLink - Domain Name System Link</th>
