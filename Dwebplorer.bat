@@ -23,7 +23,7 @@ if %errorlevel% equ 0 (
 
 echo ####################################################################################
 echo # Dwebplorer                                                                       #
-echo # A native browser for p2p decentralized website                                   #
+echo # A Truly Decentralized P2P Web Browser                                            #
 echo # https://nuzulul.github.io/Dwebplorer/                                            #
 echo ####################################################################################
 
@@ -1284,6 +1284,8 @@ $hash.ScriptFileData = $ScriptFileData
 $hash.ArgumentData = $ArgumentData
 $hash.ParamData = $ParamData
 
+$store = [HashTable]::Synchronized(@{})
+
 # Create browser window
 $ps = [powershell]::Create().AddScript($BrowserWindow).AddArgument($hash)
 $ps.RunspacePool = $runspacePool
@@ -1324,14 +1326,386 @@ while($true)
 ### (20261207) Main Request Handler
 #########################################################################################
 $requestHandler = {
-    param($hash,$Context)
+    param($hash,$store,$Context)
+    
+    ### (20261215) Nostr Bech32 Decorder Encoder ########################################
+
+    $script:Charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+    $script:Generator = @(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
+
+    function Get-Bech32Polymod {
+        param([int[]]$Values)
+        $chk = 1
+        foreach ($v in $Values) {
+            $b = $chk -shr 25
+            $chk = (($chk -band 0x1ffffff) -shl 5) -bxor $v
+            for ($i = 0; $i -lt 5; $i++) {
+                if ((($b -shr $i) -band 1) -ne 0) {
+                    $chk = $chk -bxor $script:Generator[$i]
+                }
+            }
+        }
+        return $chk
+    }
+
+    function Expand-Bech32Hrp {
+        param([string]$Hrp)
+        $ret = New-Object System.Collections.Generic.List[int]
+        foreach ($c in $Hrp.ToCharArray()) {
+            $ret.Add(([int][char]$c) -shr 5)
+        }
+        $ret.Add(0)
+        foreach ($c in $Hrp.ToCharArray()) {
+            $ret.Add(([int][char]$c) -band 31)
+        }
+        return $ret.ToArray()
+    }
+
+    function Convert-Bits {
+        param(
+            [byte[]]$Data,
+            [int]$FromBits,
+            [int]$ToBits,
+            [bool]$Pad = $true
+        )
+        $acc = 0
+        $bits = 0
+        $ret = New-Object System.Collections.Generic.List[byte]
+        $maxv = (1 -shl $ToBits) - 1
+        $maxAcc = (1 -shl ($FromBits + $ToBits - 1)) - 1
+
+        foreach ($value in $Data) {
+            if (($value -lt 0) -or (($value -shr $FromBits) -ne 0)) {
+                throw "Invalid data value: $value"
+            }
+            $acc = (($acc -shl $FromBits) -bor $value) -band $maxAcc
+            $bits += $FromBits
+            while ($bits -ge $ToBits) {
+                $bits -= $ToBits
+                $ret.Add([byte](($acc -shr $bits) -band $maxv))
+            }
+        }
+
+        if ($Pad) {
+            if ($bits -gt 0) {
+                $ret.Add([byte](($acc -shl ($ToBits - $bits)) -band $maxv))
+            }
+        } elseif (($bits -ge $FromBits) -or ((($acc -shl ($ToBits - $bits)) -band $maxv) -ne 0)) {
+            throw "Invalid padding bits"
+        }
+
+        return $ret.ToArray()
+    }
+
+    function ConvertTo-Bech32 {
+        param(
+            [Parameter(Mandatory)][string]$Hrp,
+            [Parameter(Mandatory)][byte[]]$Data, # 5-bit words (0-31)
+            [ValidateSet("Bech32", "Bech32m")][string]$Spec = "Bech32"
+        )
+        $Hrp = $Hrp.ToLowerInvariant()
+        $const = if ($Spec -eq "Bech32m") { 0x2bc830a3 } else { 1 }
+        
+        $values = @(Expand-Bech32Hrp -Hrp $Hrp) + $Data + @(0, 0, 0, 0, 0, 0)
+        $polymod = (Get-Bech32Polymod -Values $values) -bxor $const
+
+        $sb = New-Object System.Text.StringBuilder
+        [void]$sb.Append($Hrp).Append('1')
+        foreach ($d in $Data) {
+            [void]$sb.Append($script:Charset[$d])
+        }
+        for ($i = 0; $i -lt 6; $i++) {
+            $idx = ($polymod -shr (5 * (5 - $i))) -band 31
+            [void]$sb.Append($script:Charset[$idx])
+        }
+        return $sb.ToString()
+    }
+
+    function ConvertFrom-Bech32 {
+        param([Parameter(Mandatory)][string]$BechString)
+
+        if ($BechString.Length -lt 8 -or $BechString.Length -gt 90) {
+            throw "Invalid Bech32 string length."
+        }
+        if (($BechString -ceq $BechString.ToLowerInvariant()) -eq $false -and 
+            ($BechString -ceq $BechString.ToUpperInvariant()) -eq $false) {
+            throw "Mixed case is not allowed in Bech32."
+        }
+
+        $lower = $BechString.ToLowerInvariant()
+        $pos = $lower.LastIndexOf('1')
+        if ($pos -lt 1 -or ($pos + 7) -gt $lower.Length) {
+            throw "Invalid separator position."
+        }
+
+        $hrp = $lower.Substring(0, $pos)
+        $dataPart = $lower.Substring($pos + 1)
+        $data = New-Object System.Collections.Generic.List[int]
+
+        foreach ($c in $dataPart.ToCharArray()) {
+            $idx = $script:Charset.IndexOf($c)
+            if ($idx -eq -1) { throw "Invalid character '$c' in data part." }
+            $data.Add($idx)
+        }
+
+        $checkValues = @(Expand-Bech32Hrp -Hrp $hrp) + $data.ToArray()
+        $polymod = Get-Bech32Polymod -Values $checkValues
+
+        $spec = switch ($polymod) {
+            1 { "Bech32" }
+            0x2bc830a3 { "Bech32m" }
+            default { throw "Invalid Bech32 checksum." }
+        }
+
+        $payloadWords = [byte[]]($data.GetRange(0, $data.Count - 6).ToArray())
+        return [PSCustomObject]@{
+            Hrp   = $hrp
+            Words = $payloadWords
+            Spec  = $spec
+        }
+    }
+
+    ### (20261215) Nostr Domain System Resolver #########################################
+    
+    function Get-ContentHash {
+        param([string]$hex)
+        
+        $Relays = @(
+            "wss://relay.damus.io",
+            "wss://nos.lol",
+            "wss://relay.nostr.band",
+            "wss://relay.primal.net"
+        )
+
+        # filter subscribe event
+        $FilterJson = (@{
+            kinds = @(32195)
+            authors = @($hex)
+            "#d" = @("contenthash")
+            limit = 5
+        } | ConvertTo-Json -Compress -Depth 5)
+
+        # Queue Thread-Safe with PS 5.1
+        $EventQueue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[PSObject]'
+        $SeenEventIds = New-Object 'System.Collections.Generic.HashSet[string]'
+
+        # block
+        $WorkerScript = {
+            param($RelayUrl, $FilterJson, $Queue)
+
+            $SubId = "ps51-" + (Get-Random -Minimum 10000 -Maximum 99999)
+            $Client = New-Object System.Net.WebSockets.ClientWebSocket
+            $CancellationToken = [System.Threading.CancellationToken]::None
+
+            try {
+                # timeout connection 10 s
+                $ConnectTask = $Client.ConnectAsync([Uri]$RelayUrl, $CancellationToken)
+                if (-not $ConnectTask.Wait(10000)) {
+                    throw "Timeout $RelayUrl"
+                }
+
+                $Queue.Enqueue([PSCustomObject]@{ Type = "STATUS"; Relay = $RelayUrl; Message = "Connected" })
+
+                # send REQ
+                $ReqPayload = "[`"REQ`",`"$SubId`",$FilterJson]"
+                $Bytes = [System.Text.Encoding]::UTF8.GetBytes($ReqPayload)
+                $SendSegment = New-Object 'System.ArraySegment[byte]' -ArgumentList @(,$Bytes)
+                $Client.SendAsync($SendSegment, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $CancellationToken).GetAwaiter().GetResult()
+
+                # Loop reading incoming data
+                $Buffer = New-Object byte[] 65536
+                $Stream = New-Object System.IO.MemoryStream
+
+                while ($Client.State -eq 'Open') {
+                    $Stream.SetLength(0)
+                    do {
+                        $RecvSegment = New-Object 'System.ArraySegment[byte]' -ArgumentList @(,$Buffer)
+                        $Result = $Client.ReceiveAsync($RecvSegment, $CancellationToken).GetAwaiter().GetResult()
+                        if ($Result.MessageType -eq 'Close') { return }
+                        $Stream.Write($Buffer, 0, $Result.Count)
+                    } while (-not $Result.EndOfMessage)
+
+                    $RawJson = [System.Text.Encoding]::UTF8.GetString($Stream.ToArray())
+                    $Msg = $RawJson | ConvertFrom-Json
+
+                    switch ($Msg[0]) {
+                        "EVENT" {
+                            $Queue.Enqueue([PSCustomObject]@{
+                                Type  = "EVENT"
+                                Relay = $RelayUrl
+                                Event = $Msg[2]
+                            })
+                            return
+                        }
+                        "EOSE" {
+                            $Queue.Enqueue([PSCustomObject]@{ Type = "STATUS"; Relay = $RelayUrl; Message = "EOSE (Finished loading history)" })
+                            return
+                        }
+                        "NOTICE" {
+                            $Queue.Enqueue([PSCustomObject]@{ Type = "NOTICE"; Relay = $RelayUrl; Message = $Msg[1] })
+                            return
+                        }
+                        default  { return }
+                    }
+                }
+            }
+            catch {
+                $Queue.Enqueue([PSCustomObject]@{ Type = "ERROR"; Relay = $RelayUrl; Message = $_.Exception.Message })
+            }
+            finally {
+                if ($Client.State -eq 'Open') {
+                    try {
+                        $CloseReq = "[`"CLOSE`",`"$SubId`"]"
+                        $CloseBytes = [System.Text.Encoding]::UTF8.GetBytes($CloseReq)
+                        $CloseSegment = New-Object 'System.ArraySegment[byte]' -ArgumentList @(,$CloseBytes)
+                        $Client.SendAsync($CloseSegment, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $CancellationToken).GetAwaiter().GetResult()
+                        $Client.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "Selesai", $CancellationToken).GetAwaiter().GetResult()
+                    } catch {}
+                }
+                $Client.Dispose()
+            }
+        }
+
+        # create RunspacePool
+        $RunspacePool = [RunspaceFactory]::CreateRunspacePool(1, $Relays.Count)
+        $RunspacePool.Open()
+
+        $Workers = New-Object System.Collections.ArrayList
+
+        foreach ($Relay in $Relays) {
+            $PSInstance = [PowerShell]::Create()
+            $PSInstance.RunspacePool = $RunspacePool
+            [void]$PSInstance.AddScript($WorkerScript).AddArgument($Relay).AddArgument($FilterJson).AddArgument($EventQueue)
+
+            [void]$Workers.Add([PSCustomObject]@{
+                Instance = $PSInstance
+                Handle   = $PSInstance.BeginInvoke()
+            })
+        }
+
+        Write-Host "Initiating connection to $($Relays.Count) ... (Press Ctrl+C to stop)`n" -ForegroundColor Yellow
+
+        $content = $null
+
+        # Main thread for reading the queue & filtering out duplicates
+        try {
+            $Item = $null
+            while ($true) {
+                if ($EventQueue.TryDequeue([ref]$Item)) {
+                    switch ($Item.Type) {
+                        "EVENT" {
+                            $Ev = $Item.Event
+                            if ($SeenEventIds.Add($Ev.id)) {
+                                $HostName = ([Uri]$Item.Relay).Host
+                                $ShortPubkey = $Ev.pubkey.Substring(0, 8)
+                                Write-Host "[$HostName] [$ShortPubkey...] $($Ev.content)" -ForegroundColor Cyan
+                                Write-Host ("-" * 60) -ForegroundColor DarkGray
+                                $content = $Ev.content
+                                break
+                            }
+                        }
+                        "STATUS" {
+                            Write-Host "[INFO] $($Item.Relay): $($Item.Message)" -ForegroundColor Green
+                        }
+                        "NOTICE" {
+                            Write-Host "[NOTICE] $($Item.Relay): $($Item.Message)" -ForegroundColor DarkYellow
+                        }
+                        "ERROR" {
+                            Write-Host "[ERROR] $($Item.Relay): $($Item.Message)" -ForegroundColor Red
+                        }
+                        default  { break }
+                    }
+                }
+                else {
+                    $completed = $true
+                    foreach ($Worker in $Workers) {
+                        if($Worker.Instance.InvocationStateInfo.State -eq "Running")
+                        {
+                          $completed = $false
+                        }
+                    }
+                    if($completed)
+                    {
+                        break
+                    }        
+                    Start-Sleep -Milliseconds 50
+                }
+            }
+        }
+        catch
+        {
+            Add-Type -AssemblyName System.Windows.Forms;;[System.Windows.Forms.MessageBox]::Show($_.Exception.Message);
+        }
+        finally {
+            Write-Host "`nStop all Runspaces and close connections..." -ForegroundColor Yellow
+            foreach ($Worker in $Workers) {
+                $Worker.Instance.Stop()
+                $Worker.Instance.Dispose()
+            }
+            $RunspacePool.Close()
+            $RunspacePool.Dispose()
+            Write-Host "Finished."
+        }    
+
+        return $content
+    }    
+    
+    ### (20261215) NDS handler ##########################################################
+    function Resolve-NDS {
+        param([string]$domain)
+        
+        $uriBuilder = [System.UriBuilder]$domain
+        $npub = [System.IO.Path]::GetFileNameWithoutExtension($uriBuilder.Host)
+        $content = $null
+        
+        if($store.ContainsKey($npub))
+        {
+            $content = $store[$npub]
+        }
+        else
+        {
+        
+            $decoded = ConvertFrom-Bech32 -BechString $npub
+            $rawBytes = Convert-Bits -Data $decoded.Words -FromBits 5 -ToBits 8 -Pad $false
+            $hex = [BitConverter]::ToString($rawBytes) -replace '-', '' 
+            
+            $raw = Get-ContentHash -hex $hex 
+            
+            function Test-IsUrl {
+                param ([string]$Url)
+                
+                $uri = $null
+                # Check if the string parses as an absolute URI and uses http/https
+                return [uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$uri) -and 
+                       ($uri.Scheme -in @('ipfs', 'ipns'))
+            }
+            
+            if(Test-IsUrl $raw)
+            {
+                $content = $raw
+                $store[$npub] = $content
+            }
+            else
+            {
+                $content = "ipfs://null/"
+            }
+        }
+        
+        $contentUri = [System.Uri]$content
+        $uriBuilder.Scheme = $contentUri.Scheme
+        $uriBuilder.Host = $contentUri.Host
+        $target = $uriBuilder.Uri.ToString()        
+        
+        return $target
+    }    
 
     try {
         $request = $Context.Request
         $response = $Context.Response
         
         $RawUrl = $request.RawUrl
-        # Direct request to listener address
+        
+        # Detect direct request to listener address
         if($RawUrl.StartsWith("/"))
         {
                 if($RawUrl -eq "/pac")
@@ -1358,7 +1732,7 @@ $requestHandler = {
                                 }
 
                                 // Route all other domain names to your local proxy/server
-                                return "PROXY 127.0.0.1:8080";
+                                return "PROXY 127.0.0.1:'+$hash.Port+'";
                             }
                   '
                   $response.StatusCode = 200
@@ -1381,7 +1755,8 @@ $requestHandler = {
        
         $uriBuilder = [System.UriBuilder]$RawUrl
         $domain = $uriBuilder.Host
-        # Request GET to localhost, need upgrade to support other method
+        
+        # Detect request GET to localhost, need upgrade to support other method
         if($domain -eq "127.0.0.1" -or $domain -eq "localhost")
         {
               $handler = New-Object System.Net.Http.HttpClientHandler
@@ -1423,6 +1798,14 @@ $requestHandler = {
         
         if ($targetExt -eq "ipfs" -or $targetExt -eq "ipns")
         {       
+            $currentUri = [System.Uri]$targetUrl
+            $currentExt = [System.IO.Path]::GetExtension($currentUri.Host)
+            
+            if($currentExt -eq ".nostr")
+            {
+                $targetUrl = Resolve-NDS -domain $targetUrl
+                #Add-Type -AssemblyName System.Windows.Forms;;[System.Windows.Forms.MessageBox]::Show($targetUrl1);
+            }
             $target = $targetUrl -replace '://','/'
             $RawUrl = "https://ipfs.filebase.io/"+$target
            
@@ -1540,7 +1923,7 @@ try {
             $contextTask = $listener.GetContextAsync()
 
             # Dispatch the request to the RunspacePool
-            $ps = [powershell]::Create().AddScript($requestHandler).AddArgument($hash).AddArgument($context)
+            $ps = [powershell]::Create().AddScript($requestHandler).AddArgument($hash).AddArgument($store).AddArgument($context)
             $ps.RunspacePool = $runspacePool
 
             $jobs.Add(@{
