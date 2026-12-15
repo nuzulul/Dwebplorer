@@ -5,7 +5,7 @@ A Truly Decentralized P2P Web Browser, Supporting IPFS and IPNS Protocols
 
 ## About
 
-Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom. Therefore, this browser is designed to support access exclusively to IPFS- and IPNS-based websites; access to regular DNS-based websites is not supported.
+Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom. Consequently, the browser is designed to support exclusive access to websites based on IPFS and IPNS, while access to conventional DNS-based websites is disabled.
 
 ## Download
 
@@ -21,6 +21,8 @@ Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) e
 
 ✅ ENS Format = [ipns://vitalik.eth](ipns://vitalik.eth)
 
+✅ NDS Format = [ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr](ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr)
+
 ## Protocol Standards
 
 * [IPFS URI (ipfs://)](https://specs.ipfs.tech/ipfs-uri/)
@@ -30,6 +32,8 @@ Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) e
 * [DNSLink Standard](https://dnslink.dev/)
 
 * [ENS + IPFS](https://support.ens.domains/en/articles/17452873-add-a-decentralised-website-to-your-name)
+
+* [NDS](https://github.com/nuzulul/NDS)
 
 
 ## Similiar IPFS Browsers

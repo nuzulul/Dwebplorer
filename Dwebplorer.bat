@@ -847,6 +847,7 @@ $BrowserWindow = {
                         catch 
                         {
                             Write-Host "NULL"
+                            $txtUrl.Text = $uri
                         }
                     }                                   
                 }.GetNewClosure())
@@ -979,12 +980,20 @@ $BrowserWindow = {
                                               <tr>
                                                 <td>ENS Format</td>
                                                 <td><a href ="ipns://vitalik.eth">ipns://vitalik.eth</a></td>
-                                                <td><!-- <a href ="">Standard</a> --></td>
+                                                <td><a href ="">Standard</a></td>
                                               </tr>
                                               <!--<tr>
                                                 <td>Simple Page</td>
                                                 <td><a href ="ipns://simplepage.eth">ipns://simplepage.eth</a></td>
                                               </tr>-->
+                                              <tr>
+                                                <th colspan="3">NDS - Nostr Domain System</th>
+                                              </tr>
+                                              <tr>
+                                                <td>NDS Format</td>
+                                                <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr</a></td>
+                                                <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">Standard</a></td>
+                                              </tr>
                                             </table>
                                           </div>
                                       </div>
