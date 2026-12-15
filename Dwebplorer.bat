@@ -1482,7 +1482,11 @@ $requestHandler = {
         $Relays = @(
             "wss://relay.damus.io",
             "wss://nos.lol",
-            "wss://relay.nostr.band",
+            "wss://relay.snort.social",
+            "wss://nostr.bitcoiner.social",
+            "wss://nostr.mom",
+            "wss://relay.ditto.pub",
+            "wss://offchain.pub",
             "wss://relay.primal.net"
         )
 
