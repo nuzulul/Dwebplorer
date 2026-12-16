@@ -1609,6 +1609,18 @@ $BrowserWindow = {
     
         #[System.Windows.Forms.MessageBox]::Show($ArgumentData)
         
+        # Waiting for kubo node ready or timout 5 seconds
+        $script:LoadingCounter = 0 
+        while(-not $hash.KuboGateway)
+        {
+            $script:LoadingCounter++
+            if($script:LoadingCounter -eq 5)
+            {
+                break
+            }
+            Start-Sleep -Seconds 1
+        }
+        
         if($ArgumentData -eq "")
         {
             & $AddNewTab -Url $HomePage
