@@ -2291,19 +2291,58 @@ $requestHandler = {
             $RawUrl = $null
             if($hash.KuboGateway)
             {
-                # use ipfs kubo path gateway
-                #$target = $targetUrl -replace '://','/'
-                #$gateway = $hash.KuboGateway+"/"
-                #$RawUrl = $gateway+$target
+                # use ipfs kubo path gateway, problem with asset location
+                <#$target = $targetUrl -replace '://','/'
+                $gateway = $hash.KuboGateway+"/"
+                $RawUrl = $gateway+$target
+                $res = Invoke-WebRequest -Uri $RawUrl -UseBasicParsing
+                $response.StatusCode = [int]$res.StatusCode
+                $response.ContentType = $res.Headers['Content-Type'] | Select-Object -First 1
+                $response.ContentLength64 = $res.RawContentStream.Length
+                $res.RawContentStream.Position = 0
+                $res.RawContentStream.CopyTo($response.OutputStream)
+                $response.OutputStream.Close()#>
                 
                 # use ipfs kubo subdomain gateway
-                $targetBuilder = [System.UriBuilder]$targetUrl
-                $gatewayUri = [System.Uri]$hash.KuboGateway
-                $targetHost = $targetBuilder.Host+"."+$targetBuilder.Scheme+".localhost"
-                $targetBuilder.Scheme = "http"
-                $targetBuilder.Host = $targetHost
-                $targetBuilder.Port = $gatewayUri.Port
-                $RawUrl = $targetBuilder.Uri.ToString()
+                if ($PSVersionTable.PSEdition -eq 'Desktop') {
+                    # PowerShell 5.1 (.NET Framework)
+                    # Powershell 5.1 not support request localhost subdomain need hack
+                    $targetBuilder = [System.UriBuilder]$targetUrl
+                    $gatewayUri = [System.Uri]$hash.KuboGateway
+                    $targetHost = $targetBuilder.Host+"."+$targetBuilder.Scheme+".localhost"
+                    $targetBuilder.Host = $gatewayUri.Host
+                    $targetBuilder.Scheme = "http"
+                    $targetBuilder.Port = $gatewayUri.Port
+                    $RawUrl = $targetBuilder.Uri.ToString()
+                    $headers = @{
+                        "Host" = $targetHost+":"+$gatewayUri.Port
+                    }
+                    $res = Invoke-WebRequest -Uri $RawUrl -Headers $headers -UseBasicParsing
+                    $response.StatusCode = [int]$res.StatusCode
+                    $response.ContentType = $res.Headers['Content-Type'] | Select-Object -First 1
+                    $response.ContentLength64 = $res.RawContentStream.Length
+                    $res.RawContentStream.Position = 0
+                    $res.RawContentStream.CopyTo($response.OutputStream)
+                    $response.OutputStream.Close()
+                }
+                elseif ($PSVersionTable.PSEdition -eq 'Core') {
+                    # PowerShell 7+ (.NET Core / .NET 8+)
+                    # Powershell 7+ support request localhost subdomain
+                    $targetBuilder = [System.UriBuilder]$targetUrl
+                    $gatewayUri = [System.Uri]$hash.KuboGateway
+                    $targetHost = $targetBuilder.Host+"."+$targetBuilder.Scheme+".localhost"
+                    $targetBuilder.Scheme = "http"
+                    $targetBuilder.Host = $targetHost
+                    $targetBuilder.Port = $gatewayUri.Port
+                    $RawUrl = $targetBuilder.Uri.ToString()
+                    $res = Invoke-WebRequest -Uri $RawUrl -UseBasicParsing
+                    $response.StatusCode = [int]$res.StatusCode
+                    $response.ContentType = $res.Headers['Content-Type'] | Select-Object -First 1
+                    $response.ContentLength64 = $res.RawContentStream.Length
+                    $res.RawContentStream.Position = 0
+                    $res.RawContentStream.CopyTo($response.OutputStream)
+                    $response.OutputStream.Close()
+                }     
             }
             else
             {
@@ -2311,39 +2350,42 @@ $requestHandler = {
                 $target = $targetUrl -replace '://','/'
                 $gateway = "https://ipfs.filebase.io/"
                 $RawUrl = $gateway+$target
-            }
-            
-            $handler = New-Object System.Net.Http.HttpClientHandler
-            $client = New-Object System.Net.Http.HttpClient($handler)
-
-            $result = $client.GetAsync($RawUrl).Result
-            $bytes = $result.Content.ReadAsByteArrayAsync().Result
-
-            $response.StatusCode = [int]$result.StatusCode
-            $response.ContentType = $result.Content.Headers.ContentType.ToString()
-            $response.ContentLength64 = $bytes.Length
-
-            $response.OutputStream.Write($bytes,0,$bytes.Length)
-            $response.OutputStream.Close()
-
-            $client.Dispose()
+                $res = Invoke-WebRequest -Uri $RawUrl -UseBasicParsing
+                $response.StatusCode = [int]$res.StatusCode
+                $response.ContentType = $res.Headers['Content-Type'] | Select-Object -First 1
+                $response.ContentLength64 = $res.RawContentStream.Length
+                $res.RawContentStream.Position = 0
+                $res.RawContentStream.CopyTo($response.OutputStream)
+                $response.OutputStream.Close()
+            }       
             return                        
         }
         elseif ($targetExt -eq "ipfs1" -or $targetExt -eq "ipns1")
         {       
             $target = $targetUrl -replace '://','/'
             $RawUrl = "https://ipfs.filebase.io/"+$target
-           
             $res = Invoke-WebRequest -Uri $RawUrl -UseBasicParsing
-
             $response.StatusCode = [int]$res.StatusCode
             $response.ContentType = $res.Headers['Content-Type'] | Select-Object -First 1
             $response.ContentLength64 = $res.RawContentStream.Length
             $res.RawContentStream.Position = 0
             $res.RawContentStream.CopyTo($response.OutputStream)
             $response.OutputStream.Close()
-
             $client.Dispose()
+            
+            # alternative
+            <#$handler = New-Object System.Net.Http.HttpClientHandler
+            $client = New-Object System.Net.Http.HttpClient($handler)
+            $result = $client.GetAsync($RawUrl).Result
+            $bytes = $result.Content.ReadAsByteArrayAsync().Result
+            Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($result.StatusCode);
+            $response.StatusCode = [int]$result.StatusCode
+            $response.ContentType = $result.Content.Headers.ContentType.ToString()
+            $response.ContentLength64 = $bytes.Length
+            $response.OutputStream.Write($bytes,0,$bytes.Length)
+            $response.OutputStream.Close()
+            $client.Dispose()#>            
+            
             return                        
         }        
         elseif ($targetExt -eq "server")
