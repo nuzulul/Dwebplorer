@@ -457,6 +457,43 @@ $BrowserWindow = {
         }
 
         if (-not $runtimeInstalled) {
+        
+            # Download WebView2 Runtime
+        
+            $ProgressWindow = {
+                    Param($hash2)
+                    $form = New-Object System.Windows.Forms.Form;
+                    $form.Text = 'Setup Dwebplorer';
+                    $form.Size = New-Object System.Drawing.Size(300,150);
+                    $form.StartPosition = 'CenterScreen';
+                    $form.TopMost = $true
+                    $form.Icon = $hash2.Icon
+                    $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+                    $form.Add_Shown({
+                        $form.Activate()
+                    })            
+                    $label = New-Object System.Windows.Forms.Label;
+                    $label.Text = 'Setup WebView2 ...';
+                    $label.Size = New-Object System.Drawing.Size(120,40);
+                    $label.Location = New-Object System.Drawing.Point(80,60);
+                    $form.Controls.Add($label);
+                    $hash2.Form = $form
+                    [void]$form.ShowDialog()              
+            }
+
+            $hash2 = [HashTable]::Synchronized(@{})
+            $hash2.Form = $null  
+            $hash2.Icon = $hash.Icon  
+            $RunspacePool = [RunspaceFactory]::CreateRunspacePool()
+            $RunspacePool.ApartmentState = "STA"
+            $RunspacePool.Open()
+            $Job = [powershell]::Create().AddScript($ProgressWindow).AddArgument($hash2)
+            $Job.RunspacePool = $RunspacePool
+            $null = $Job.BeginInvoke()  
+            
+            # Disable progress bars to speed up download
+            $ProgressPreference = 'SilentlyContinue'
+        
             $installer = "$env:TEMP\WebView2Setup.exe"
 
             Invoke-WebRequest `
@@ -466,11 +503,134 @@ $BrowserWindow = {
             Start-Process $installer "/silent /install" -Wait
 
             Remove-Item $installer -Force
+            
+            $hash2.Form.Close()
+            $Job.Dispose()
+            $RunspacePool.Close()
+            $RunspacePool.Dispose()
+            
         }
         
     }
 
     Install-WebView2Runtime
+    
+    # Download IPFS Kubo
+    function Get-IpfsKuboFolder {
+
+        $LibFolder = "$($env:LOCALAPPDATA)\narojilstudio\IpfsKubo"
+
+        if (Test-Path "$LibFolder\kubo\ipfs.exe") {
+            return $LibFolder
+        }
+
+        New-Item -ItemType Directory -Path $LibFolder -Force | Out-Null
+
+        $KuboPackage = Join-Path $env:TEMP "ipfskubo.zip"
+
+        Write-Host "Downloading IpfsKubo Binary..."
+        
+        $ProgressWindow = {
+                Param($hash2)
+                $form = New-Object System.Windows.Forms.Form;
+                $form.Text = 'Setup Dwebplorer';
+                $form.Size = New-Object System.Drawing.Size(300,150);
+                $form.StartPosition = 'CenterScreen';
+                $form.TopMost = $true
+                $form.Icon = $hash2.Icon
+                $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+                $form.Add_Shown({
+                    $form.Activate()
+                })            
+                $label = New-Object System.Windows.Forms.Label;
+                $label.Text = 'Setup Ipfs Kubo ...';
+                $label.Size = New-Object System.Drawing.Size(120,40);
+                $label.Location = New-Object System.Drawing.Point(80,60);
+                $form.Controls.Add($label);
+                $hash2.Form = $form
+                [void]$form.ShowDialog()              
+        }
+
+        $hash2 = [HashTable]::Synchronized(@{})
+        $hash2.Form = $null  
+        $hash2.Icon = $hash.Icon  
+        $RunspacePool = [RunspaceFactory]::CreateRunspacePool()
+        $RunspacePool.ApartmentState = "STA"
+        $RunspacePool.Open()
+        $Job = [powershell]::Create().AddScript($ProgressWindow).AddArgument($hash2)
+        $Job.RunspacePool = $RunspacePool
+        $null = $Job.BeginInvoke() 
+
+        Invoke-WebRequest `
+            -Uri "https://github.com/ipfs/kubo/releases/download/v0.43.2/kubo_v0.43.2_windows-amd64.zip" `
+            -OutFile $KuboPackage
+
+        Expand-Archive `
+            -Path $KuboPackage `
+            -DestinationPath $LibFolder `
+            -Force
+            
+        $hash2.Form.Close()
+        $Job.Dispose()
+        $RunspacePool.Close()
+        $RunspacePool.Dispose()
+
+        return $LibFolder
+    }
+
+    $IpfsKuboFolder = Get-IpfsKuboFolder
+
+    Write-Host $IpfsKuboFolder
+
+    # Define base dir
+    $BaseDir = $IpfsKuboFolder
+    $IpfsExe = Join-Path $BaseDir "kubo\ipfs.exe"
+    $env:IPFS_PATH = Join-Path $BaseDir "ipfs_repo"
+
+    # Initialize the repository if it does not exist
+    if (-not (Test-Path $env:IPFS_PATH)) {
+        & $IpfsExe init --profile=server
+        
+        & $IpfsExe config Addresses.API "/ip4/127.0.0.1/tcp/0"
+        & $IpfsExe config Addresses.Gateway "/ip4/127.0.0.1/tcp/0"
+    }
+
+    # Start the Kubo daemon in the background
+    $DaemonProcess = Start-Process -FilePath $IpfsExe `
+        -ArgumentList "daemon" `
+        -PassThru `
+        -WindowStyle Hidden
+
+    # Wait until the gateway is ready
+    # UI blocking a few second....need refactor to move to background 
+    do {
+        Start-Sleep -Milliseconds 500
+        $Ready = try {
+            $gateway = Get-Content -Path "$env:IPFS_PATH\gateway" -ErrorAction Stop
+            $res = Invoke-WebRequest $gateway -ErrorAction Stop
+            Write-Host "Content = "+$res.Content
+            $true
+        } catch { 
+          Write-Host $_.Exception.Message
+          #[System.Windows.Forms.MessageBox]::Show($_.Exception.Message);
+          if($_.Exception.Message -like "*404*")
+          {
+            $true
+          }
+          else
+          {
+            $false
+          } 
+        }
+    } until ($Ready)
+
+    Write-Host "Kubo Daemon running (PID: $($DaemonProcess.Id))"
+
+    $gateway = Get-Content -Path "$env:IPFS_PATH\gateway"
+    
+    $hash.KuboGateway = $gateway
+    $hash.KuboDaemonID = $DaemonProcess.Id
+    # Kubo initilaized finish    
     
     Add-Type -AssemblyName System.Web
     
@@ -1185,7 +1345,7 @@ $BrowserWindow = {
             }        
         })
         
-        $userDataFolder = Join-Path $env:TEMP "WebView2CustomSchemeDemo"  
+        $userDataFolder = Join-Path $env:TEMP "DwebplorerData"  
         
         $schemeList = New-Object 'System.Collections.Generic.List[Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration]'
         
@@ -1258,6 +1418,11 @@ $BrowserWindow = {
     
     Stop-Transcript
     
+    try {
+        Stop-Process -Id $DaemonProcess.Id -Force -ErrorAction SilentlyContinue
+    } catch {
+        Write-Host $_.Exception.Message
+    }    
     
     $hash.Shutdown = $true
     while($hash.Shutdown)
@@ -1288,6 +1453,8 @@ $hash.Port = $null
 $hash.Shutdown = $null
 $hash.Message = $null
 $hash.Icon = Get-ShellIcon -Index 014
+$hash.KuboGateway = $null
+$hash.KuboDaemonID = $null
 $hash.ShellFileName = $ShellFileName
 $hash.ScriptFileData = $ScriptFileData
 $hash.ArgumentData = $ArgumentData
@@ -1820,7 +1987,18 @@ $requestHandler = {
                 #Add-Type -AssemblyName System.Windows.Forms;;[System.Windows.Forms.MessageBox]::Show($targetUrl1);
             }
             $target = $targetUrl -replace '://','/'
-            $RawUrl = "https://ipfs.filebase.io/"+$target
+            $gateway = $null
+            if($hash.KuboGateway)
+            {
+                # use ipfs kubo gateway
+                $gateway = $hash.KuboGateway+"/"
+            }
+            else
+            {
+                # fallback to publick gateway
+                $gateway = "https://ipfs.filebase.io/"
+            }
+            $RawUrl = $gateway+$target
            
             $handler = New-Object System.Net.Http.HttpClientHandler
             $client = New-Object System.Net.Http.HttpClient($handler)
