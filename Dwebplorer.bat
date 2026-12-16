@@ -365,7 +365,7 @@ function Create-Shortcut {
 }
 
 #########################################################################################
-### (20261206) Uninstallation
+### (20261206) Manual Uninstallation
 #########################################################################################
 if($ArgumentData -eq "-uninstall")
 {
@@ -463,8 +463,8 @@ function Install-App
         $ShortcutArguments = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"'+$AppFile+'\" -Encoding UTF8 -Raw;$raw = $raw -replace \"#ArgumentData#\",\"-uninstall\"; Invoke-Expression \"$raw\";"'
         #Create-Shortcut $ShortcutUninstall $ShellFileName $ShortcutArguments $AppIconPath $AppIconIndex $ShortcutWindowStyle $AppDescription
         
-        # Create Uninstaller Registry
-        $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"try{`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"-uninstall`\`";Invoke-Expression `\`"`$raw`\`";}catch{Start-Process `\`"https://nuzulul.github.io/Dwebplorer/`\`";}`""
+        # Create Uninstaller Registry to get uninstallation command from registry
+        $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"try{`$RegPath = `\`"HKCU:`\Software`\Dwebplorer`\`";`$Uninstall = `$null;if `(Test-Path `$RegPath`) {`$Config = Get-ItemProperty -Path `$RegPath;`$Uninstall = `$Config.Uninstall;};Invoke-Expression `\`"`$Uninstall`\`";}catch{Start-Process `\`"https://nuzulul.github.io/Dwebplorer/`\`";}`""
         $path = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dwebplorer"
         New-Item -Path $path -Force | Out-Null
         New-ItemProperty -Path $path -Name "DisplayName" -Value "Dwebplorer" -PropertyType String -Force | Out-Null
@@ -474,6 +474,14 @@ function Install-App
         New-ItemProperty -Path $path -Name "UninstallString" -Value $Command -PropertyType String -Force | Out-Null
         New-ItemProperty -Path $path -Name "NoModify" -Value 1 -PropertyType DWord -Force | Out-Null
         New-ItemProperty -Path $path -Name "NoRepair" -Value 1 -PropertyType DWord -Force | Out-Null        
+
+        # Create Uninstallation Command in registry
+        $Uninstall = "Add-Type -AssemblyName System.Windows.Forms;`$path = `"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dwebplorer`";Remove-Item -Path `$path -Recurse -Force;Remove-Item -Path `""+$MenuFolder+"`" -Recurse -Force;Remove-Item `""+$AppFile+"`" -Force;Remove-Item `""+$VersionFile+"`" -Force;Remove-Item `""+$ShortcutDesktop+"`" -Force;if(!(Test-Path `""+$AppFile+"`" -PathType Leaf) -and !(Test-Path `""+$VersionFile+"`" -PathType Leaf) -and !(Test-Path `""+$MenuFolder+"`" -PathType Container) -and !(Test-Path `""+$ShortcutDesktop+"`" -PathType Leaf) ){[System.Windows.Forms.MessageBox]::Show('Uninstall Success','Dwebplorer');}else{[System.Windows.Forms.MessageBox]::Show('Uninstall Failed','Dwebplorer');}"
+        $RegPath = "HKCU:\Software\Dwebplorer"
+        if (-not (Test-Path $RegPath)) {
+            New-Item -Path $RegPath -Force | Out-Null
+        }
+        New-ItemProperty -Path $RegPath -Name "Uninstall" -Value $Uninstall -PropertyType String -Force | Out-Null 
 
     }
 }
