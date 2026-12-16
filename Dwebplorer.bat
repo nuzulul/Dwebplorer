@@ -27,7 +27,7 @@ echo # A Truly Decentralized P2P Web Browser                                    
 echo # https://nuzulul.github.io/Dwebplorer/                                            #
 echo ####################################################################################
 
-start "" %PS_CMD% -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
+start "" %PS_CMD% -NoProfile -WindowStyle Normal -ExecutionPolicy Bypass -Command "$raw = Get-Content -Path \"%~f0\" -Encoding UTF8 -Raw;$com = $raw.Replace(\"#ScriptFileData#\", \"%~f0\");$pattern = [regex]\"#ArgumentData#\";$com = $pattern.Replace($com, \"%1\",2);Invoke-Expression \"$com\";"
 EXIT /B %errorlevel%
 :endlauncher #>
 
@@ -80,6 +80,8 @@ if( -not $CreatedNew ) {
 #########################################################################################
 ### (20261206) Icon Extractor
 #########################################################################################
+Add-Type -AssemblyName System.Drawing
+
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -797,7 +799,7 @@ $BrowserWindow = {
         $DaemonProcess = Start-Process -FilePath $IpfsExe `
             -ArgumentList "daemon" `
             -PassThru `
-            -WindowStyle Hidden
+            -WindowStyle Normal
 
         # Wait until the gateway is ready 
         do {
