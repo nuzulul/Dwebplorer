@@ -65,13 +65,27 @@ $script:SingleInstanceEvent = New-Object Threading.EventWaitHandle $true, ([Thre
 if( -not $CreatedNew ) {
     # Read saved port and make request
     $RegPath = "HKCU:\Software\Dwebplorer"
+    $Port = $null
+    $Url = $null
     if (Test-Path $RegPath) {
         $Config = Get-ItemProperty -Path $RegPath
         $Port = $Config.Port
-        $Uri = "http://message.server.localhost/?url="+$ArgumentData
+        $Url = $Config.Url
+    }
+    
+    if($Url)
+    {
+        $Uri = "http://message.server.localhost/?url="+$Url
         $Proxy = "http://127.0.0.1:"+$Port
         Invoke-WebRequest -Uri $Uri -Proxy $Proxy
-    }    
+        
+        $KeyPath = "HKCU:\Software\Dwebplorer"
+        $ValueName = "Url"
+        if (Get-ItemProperty -Path $KeyPath -Name $ValueName -ErrorAction SilentlyContinue) {
+            Remove-ItemProperty -Path $KeyPath -Name $ValueName -Force
+        }
+    }
+        
     return
     exit
 } 
