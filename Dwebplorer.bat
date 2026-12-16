@@ -75,6 +75,8 @@ if( -not $CreatedNew ) {
     return
     exit
 } 
+
+
 #########################################################################################
 ### (20261206) Icon Extractor
 #########################################################################################
@@ -98,6 +100,194 @@ function Get-ShellIcon {
         return [System.Drawing.Icon]::FromHandle($large[0])
     }
     return $null
+}
+
+#########################################################################################
+### (20261216) Nostr Event Verifier Definition
+#########################################################################################
+
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    # PowerShell 5.1 (.NET Framework)
+    Add-Type -AssemblyName System.Numerics
+}
+elseif ($PSVersionTable.PSEdition -eq 'Core') {
+    # PowerShell 7+ (.NET Core / .NET 8+)
+    Add-Type -AssemblyName System.Runtime.Numerics
+}
+
+
+# BIP340 Schnorr secp256k1
+$bip340Code = @"
+using System;
+using System.Globalization;
+using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
+
+public static class Bip340Verifier
+{
+    // Parameter kurva secp256k1
+    private static readonly BigInteger P  = BigInteger.Parse("0FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F", NumberStyles.HexNumber);
+    private static readonly BigInteger N  = BigInteger.Parse("0FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", NumberStyles.HexNumber);
+    private static readonly BigInteger Gx = BigInteger.Parse("079BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798", NumberStyles.HexNumber);
+    private static readonly BigInteger Gy = BigInteger.Parse("0483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8", NumberStyles.HexNumber);
+
+    private struct Point
+    {
+        public BigInteger X;
+        public BigInteger Y;
+        public bool IsInfinity;
+
+        public Point(BigInteger x, BigInteger y)
+        {
+            X = x;
+            Y = y;
+            IsInfinity = false;
+        }
+
+        public static Point Infinity { get { return new Point { IsInfinity = true }; } }
+    }
+
+    private static BigInteger Mod(BigInteger a, BigInteger m)
+    {
+        BigInteger r = a % m;
+        return r < 0 ? r + m : r;
+    }
+
+    private static BigInteger ModInv(BigInteger a, BigInteger m)
+    {
+        return BigInteger.ModPow(Mod(a, m), m - 2, m);
+    }
+
+    private static Point PointAdd(Point p1, Point p2)
+    {
+        if (p1.IsInfinity) return p2;
+        if (p2.IsInfinity) return p1;
+
+        if (p1.X == p2.X)
+        {
+            if (Mod(p1.Y + p2.Y, P) == 0) return Point.Infinity;
+            // Point Doubling
+            BigInteger lam = Mod((3 * p1.X * p1.X) * ModInv(2 * p1.Y, P), P);
+            BigInteger x3 = Mod(lam * lam - 2 * p1.X, P);
+            BigInteger y3 = Mod(lam * (p1.X - x3) - p1.Y, P);
+            return new Point(x3, y3);
+        }
+        else
+        {
+            BigInteger lam = Mod((p2.Y - p1.Y) * ModInv(p2.X - p1.X, P), P);
+            BigInteger x3 = Mod(lam * lam - p1.X - p2.X, P);
+            BigInteger y3 = Mod(lam * (p1.X - x3) - p1.Y, P);
+            return new Point(x3, y3);
+        }
+    }
+
+    private static Point PointMul(BigInteger k, Point p)
+    {
+        Point r = Point.Infinity;
+        Point addend = p;
+        k = Mod(k, N);
+
+        while (k > 0)
+        {
+            if (!k.IsEven) r = PointAdd(r, addend);
+            addend = PointAdd(addend, addend);
+            k >>= 1;
+        }
+        return r;
+    }
+
+    private static Point LiftX(BigInteger x)
+    {
+        if (x >= P) return Point.Infinity;
+        BigInteger c = Mod(BigInteger.ModPow(x, 3, P) + 7, P);
+        BigInteger y = BigInteger.ModPow(c, (P + 1) / 4, P);
+        if (Mod(y * y, P) != c) return Point.Infinity;
+        if (!y.IsEven) y = P - y; // BIP340 mensyaratkan Y genap
+        return new Point(x, y);
+    }
+
+    private static BigInteger BytesToBigInt(byte[] bytes)
+    {
+        // BigInteger .NET menggunakan Little-Endian, konversi dari Big-Endian
+        byte[] le = new byte[bytes.Length + 1];
+        for (int i = 0; i < bytes.Length; i++)
+            le[bytes.Length - 1 - i] = bytes[i];
+        return new BigInteger(le);
+    }
+
+    private static byte[] BigIntTo32Bytes(BigInteger val)
+    {
+        byte[] le = val.ToByteArray();
+        byte[] be = new byte[32];
+        int len = Math.Min(le.Length, 32);
+        for (int i = 0; i < len; i++)
+            be[31 - i] = le[i];
+        return be;
+    }
+
+    private static byte[] TaggedHash(string tag, byte[] msg)
+    {
+        using (SHA256 sha = SHA256.Create())
+        {
+            byte[] tagHash = sha.ComputeHash(Encoding.UTF8.GetBytes(tag));
+            byte[] buf = new byte[tagHash.Length * 2 + msg.Length];
+            Buffer.BlockCopy(tagHash, 0, buf, 0, tagHash.Length);
+            Buffer.BlockCopy(tagHash, 0, buf, tagHash.Length, tagHash.Length);
+            Buffer.BlockCopy(msg, 0, buf, tagHash.Length * 2, msg.Length);
+            return sha.ComputeHash(buf);
+        }
+    }
+
+    public static bool Verify(byte[] pubkey32, byte[] msg32, byte[] sig64)
+    {
+        if (pubkey32.Length != 32 || msg32.Length != 32 || sig64.Length != 64)
+            return false;
+
+        BigInteger px = BytesToBigInt(pubkey32);
+        Point P_pt = LiftX(px);
+        if (P_pt.IsInfinity) return false;
+
+        byte[] rBytes = new byte[32];
+        byte[] sBytes = new byte[32];
+        Buffer.BlockCopy(sig64, 0, rBytes, 0, 32);
+        Buffer.BlockCopy(sig64, 32, sBytes, 0, 32);
+
+        BigInteger r = BytesToBigInt(rBytes);
+        BigInteger s = BytesToBigInt(sBytes);
+        if (r >= P || s >= N) return false;
+
+        // e = int(hash_BIP0340/challenge(bytes(r) || bytes(P) || m)) mod n
+        byte[] challengeInput = new byte[96];
+        Buffer.BlockCopy(rBytes, 0, challengeInput, 0, 32);
+        Buffer.BlockCopy(pubkey32, 0, challengeInput, 32, 32);
+        Buffer.BlockCopy(msg32, 0, challengeInput, 64, 32);
+
+        BigInteger e = Mod(BytesToBigInt(TaggedHash("BIP0340/challenge", challengeInput)), N);
+
+        // R = s*G - e*P
+        Point G = new Point(Gx, Gy);
+        Point sG = PointMul(s, G);
+        Point eP = PointMul(e, P_pt);
+        Point negEP = new Point(eP.X, Mod(P - eP.Y, P));
+        Point R = PointAdd(sG, negEP);
+
+        if (R.IsInfinity || !R.Y.IsEven || R.X != r)
+            return false;
+
+        return true;
+    }
+}
+"@
+
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    # PowerShell 5.1 (.NET Framework)
+    Add-Type -TypeDefinition $bip340Code -ReferencedAssemblies System.Numerics
+}
+elseif ($PSVersionTable.PSEdition -eq 'Core') {
+    # PowerShell 7+ (.NET Core / .NET 8+)
+    $cryptoAssembly = [System.Security.Cryptography.SHA256].Assembly.Location
+    Add-Type -TypeDefinition $bip340Code -ReferencedAssemblies "System.Runtime.Numerics", $cryptoAssembly
 }
 
 #########################################################################################
@@ -317,10 +507,13 @@ $BrowserWindow = {
     $ArgumentData = $hash.ArgumentData
     $ParamData = $hash.ParamData
 
-    $ErrorActionPreference="SilentlyContinue"
-    Stop-Transcript | out-null
-    $ErrorActionPreference="Continue"
-    Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\log\ps-log.txt" -append
+    if($hash.Log)
+    {
+      $ErrorActionPreference="SilentlyContinue"
+      Stop-Transcript | out-null
+      $ErrorActionPreference="Continue"
+      Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\log\ps-log.txt" -append
+    }
 
     function Wait-ServerLaunch
     {
@@ -1429,7 +1622,10 @@ $BrowserWindow = {
 
     [void]$form.ShowDialog()
     
-    Stop-Transcript
+    if($hash.Log)
+    {
+      Stop-Transcript
+    }
     
     try {
         Stop-Process -Id $hash.KuboDaemonID -Force -ErrorAction SilentlyContinue
@@ -1451,6 +1647,8 @@ $BrowserWindow = {
   
 }
 
+
+
 #########################################################################################
 ### (20261207) Main Program and Listener
 #########################################################################################
@@ -1465,6 +1663,7 @@ $hash.Form = $null
 $hash.Port = $null
 $hash.Shutdown = $null
 $hash.Message = $null
+$hash.Log = $false
 $hash.Icon = Get-ShellIcon -Index 014
 $hash.KuboGateway = $null
 $hash.KuboDaemonID = $null
@@ -1511,11 +1710,20 @@ while($true)
   }
 }
 
+
 #########################################################################################
 ### (20261207) Main Request Handler
 #########################################################################################
 $requestHandler = {
     param($hash,$store,$Context)
+    
+    if($hash.Log)
+    {
+      $ErrorActionPreference="SilentlyContinue"
+      Stop-Transcript | out-null
+      $ErrorActionPreference="Continue"
+      Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\log\ps1-log.txt" -append  
+    }        
     
     ### (20261215) Nostr Bech32 Decorder Encoder ########################################
 
@@ -1685,6 +1893,77 @@ $requestHandler = {
         # block
         $WorkerScript = {
             param($RelayUrl, $FilterJson, $Queue)
+            
+            ### (20261216) Nostr Event Verifier #################################################
+            
+            function ConvertFrom-Hex {
+                param([string]$Hex)
+                $bytes = New-Object byte[] ($Hex.Length / 2)
+                for ($i = 0; $i -lt $Hex.Length; $i += 2) {
+                    $bytes[$i / 2] = [Convert]::ToByte($Hex.Substring($i, 2), 16)
+                }
+                return $bytes
+            }
+
+            function ConvertTo-NostrCanonicalJson {
+                param($PayloadArray)
+                
+                $rawJson = ConvertTo-Json -InputObject $PayloadArray -Compress -Depth 100
+
+                return [System.Text.RegularExpressions.Regex]::Replace($rawJson, '\\u([0-9a-fA-F]{4})', {
+                    param($match)
+                    $code = [Convert]::ToInt32($match.Groups[1].Value, 16)
+                    if ($code -ge 0x20) { return [char]$code }
+                    return $match.Value
+                })
+            }
+
+            function Test-NostrEvent {
+                param (
+                    [Parameter(Mandatory=$true)]
+                    [string]$EventJson
+                )
+
+                $ev = $EventJson | ConvertFrom-Json
+
+                $tags = @()
+                foreach ($t in $ev.tags) {
+                    $tags += ,(@($t))
+                }
+
+                # NIP-01 format
+                $payloadArray = @(
+                    0,
+                    [string]$ev.pubkey,
+                    [long]$ev.created_at,
+                    [int]$ev.kind,
+                    $tags,
+                    [string]$ev.content
+                )
+                $serialized = ConvertTo-NostrCanonicalJson -PayloadArray $payloadArray
+
+                # SHA-256 Event ID verification
+                $sha256 = [System.Security.Cryptography.SHA256]::Create()
+                $bytes = [System.Text.Encoding]::UTF8.GetBytes($serialized)
+                $hashBytes = $sha256.ComputeHash($bytes)
+                $computedId = ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLower()
+
+                if ($computedId -ne $ev.id.ToLower()) {
+                    Write-Warning "ID does not match!`nCalculated : $computedId`nEvent ID : $($ev.id)"
+                    return $false
+                }
+
+                # BIP340 Schnorr Signature verification
+                try {
+                    $pubKeyBytes = ConvertFrom-Hex -Hex $ev.pubkey
+                    $sigBytes    = ConvertFrom-Hex -Hex $ev.sig
+                    return [Bip340Verifier]::Verify($pubKeyBytes, $hashBytes, $sigBytes)
+                }
+                catch {
+                    Write-Warning "Error during signature verification: $_"
+                    return $false
+                }
+            }
 
             $SubId = "ps51-" + (Get-Random -Minimum 10000 -Maximum 99999)
             $Client = New-Object System.Net.WebSockets.ClientWebSocket
@@ -1720,6 +1999,14 @@ $requestHandler = {
 
                     $RawJson = [System.Text.Encoding]::UTF8.GetString($Stream.ToArray())
                     $Msg = $RawJson | ConvertFrom-Json
+                    
+                    $compactJson = ConvertTo-Json -InputObject $Msg[2] -Depth 10 -Compress
+                    $isValid = Test-NostrEvent -EventJson $compactJson
+                    
+                    if(-not $isValid)
+                    {
+                      continue
+                    }
 
                     switch ($Msg[0]) {
                         "EVENT" {
@@ -2122,6 +2409,12 @@ $requestHandler = {
         # Always close the output stream to complete the HTTP response
         $Context.Response.OutputStream.Close()
     }
+    
+    if($hash.Log)
+    {
+      Stop-Transcript
+    }
+    
 }
 
 #########################################################################################
