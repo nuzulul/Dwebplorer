@@ -426,7 +426,7 @@ function URL-Scheme-Registration
     New-ItemProperty -Path $BaseKey -Name "URL Protocol" -Value "" -PropertyType String -Force | Out-Null
     $CommandKey = "$BaseKey\shell\open\command"
     New-Item -Path $CommandKey -Force | Out-Null
-    $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"try{`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";}catch{Start-Process `\`"https://nuzulul.github.io/Dwebplorer/`\`";}`""
+    $Command = "`""+$ShellFileName+"`" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"try{`$RegPath = `\`"HKCU:\Software\Dwebplorer`\`";if (-not (Test-Path `$RegPath)) {New-Item -Path `$RegPath -Force | Out-Null;}New-ItemProperty -Path `$RegPath -Name `\`"Url`\`" -Value %1 -PropertyType String -Force | Out-Null;`$raw = Get-Content -Path `\`""+$AppFile+"`\`" -Encoding UTF8 -Raw;`$raw = `$raw -replace `\`"#ArgumentData#`\`",`\`"%1`\`";Invoke-Expression `\`"`$raw`\`";}catch{Start-Process `\`"https://nuzulul.github.io/Dwebplorer/`\`";}`""
     Set-ItemProperty -Path $CommandKey -Name "(Default)" -Value $Command        
 }
 
@@ -1607,7 +1607,14 @@ $BrowserWindow = {
     
     $form.add_Shown({ 
     
-        #[System.Windows.Forms.MessageBox]::Show($ArgumentData)
+        $RegPath = "HKCU:\Software\Dwebplorer"
+        $Url = $null
+        if (Test-Path $RegPath) {
+            $Config = Get-ItemProperty -Path $RegPath
+            $Url = $Config.Url
+        } 
+    
+        #[System.Windows.Forms.MessageBox]::Show($ArgumentData+":"+$Url)
         
         # Waiting for kubo node ready or timout 5 seconds
         $script:LoadingCounter = 0 
@@ -1629,9 +1636,22 @@ $BrowserWindow = {
         {
             & $AddNewTab -Url $HomePage
         }
-        elseif(([System.Uri]$ArgumentData).AbsoluteURI -ne $null)
+        elseif(([System.Uri]$ArgumentData).AbsoluteURI -ne $null -or $Url)
         {
-            & $AddNewTab -Url $ArgumentData
+            if(([System.Uri]$ArgumentData).AbsoluteURI)
+            {
+              & $AddNewTab -Url $ArgumentData
+            }
+            else
+            {
+              & $AddNewTab -Url $Url
+            }
+            
+            $KeyPath = "HKCU:\Software\Dwebplorer"
+            $ValueName = "Url"
+            if (Get-ItemProperty -Path $KeyPath -Name $ValueName -ErrorAction SilentlyContinue) {
+                Remove-ItemProperty -Path $KeyPath -Name $ValueName -Force
+            }
         }
         else
         {
