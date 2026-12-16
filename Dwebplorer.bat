@@ -579,58 +579,66 @@ $BrowserWindow = {
     }
 
     $IpfsKuboFolder = Get-IpfsKuboFolder
+    $hash.IpfsKuboFolder = $IpfsKuboFolder
 
     Write-Host $IpfsKuboFolder
-
-    # Define base dir
-    $BaseDir = $IpfsKuboFolder
-    $IpfsExe = Join-Path $BaseDir "kubo\ipfs.exe"
-    $env:IPFS_PATH = Join-Path $BaseDir "ipfs_repo"
-
-    # Initialize the repository if it does not exist
-    if (-not (Test-Path $env:IPFS_PATH)) {
-        & $IpfsExe init --profile=server
-        
-        & $IpfsExe config Addresses.API "/ip4/127.0.0.1/tcp/0"
-        & $IpfsExe config Addresses.Gateway "/ip4/127.0.0.1/tcp/0"
-    }
-
-    # Start the Kubo daemon in the background
-    $DaemonProcess = Start-Process -FilePath $IpfsExe `
-        -ArgumentList "daemon" `
-        -PassThru `
-        -WindowStyle Hidden
-
-    # Wait until the gateway is ready
-    # UI blocking a few second....need refactor to move to background 
-    do {
-        Start-Sleep -Milliseconds 500
-        $Ready = try {
-            $gateway = Get-Content -Path "$env:IPFS_PATH\gateway" -ErrorAction Stop
-            $res = Invoke-WebRequest $gateway -ErrorAction Stop
-            Write-Host "Content = "+$res.Content
-            $true
-        } catch { 
-          Write-Host $_.Exception.Message
-          #[System.Windows.Forms.MessageBox]::Show($_.Exception.Message);
-          if($_.Exception.Message -like "*404*")
-          {
-            $true
-          }
-          else
-          {
-            $false
-          } 
-        }
-    } until ($Ready)
-
-    Write-Host "Kubo Daemon running (PID: $($DaemonProcess.Id))"
-
-    $gateway = Get-Content -Path "$env:IPFS_PATH\gateway"
     
-    $hash.KuboGateway = $gateway
-    $hash.KuboDaemonID = $DaemonProcess.Id
-    # Kubo initilaized finish    
+    #Kubo launcher in the background
+    $StartIpfsKubo = {
+            Param($hash)
+
+        # Define base dir
+        $BaseDir = $hash.IpfsKuboFolder
+        $IpfsExe = Join-Path $BaseDir "kubo\ipfs.exe"
+        $env:IPFS_PATH = Join-Path $BaseDir "ipfs_repo"
+
+        # Initialize the repository if it does not exist
+        if (-not (Test-Path $env:IPFS_PATH)) {
+            & $IpfsExe init --profile=server
+            
+            & $IpfsExe config Addresses.API "/ip4/127.0.0.1/tcp/0"
+            & $IpfsExe config Addresses.Gateway "/ip4/127.0.0.1/tcp/0"
+        }
+
+        # Start the Kubo daemon in the background
+        $DaemonProcess = Start-Process -FilePath $IpfsExe `
+            -ArgumentList "daemon" `
+            -PassThru `
+            -WindowStyle Hidden
+
+        # Wait until the gateway is ready 
+        do {
+            Start-Sleep -Milliseconds 500
+            $Ready = try {
+                $gateway = Get-Content -Path "$env:IPFS_PATH\gateway" -ErrorAction Stop
+                $res = Invoke-WebRequest $gateway -ErrorAction Stop
+                Write-Host "Content = "+$res.Content
+                $true
+            } catch { 
+              Write-Host $_.Exception.Message
+              #[System.Windows.Forms.MessageBox]::Show($_.Exception.Message);
+              if($_.Exception.Message -like "*404*")
+              {
+                $true
+              }
+              else
+              {
+                $false
+              } 
+            }
+        } until ($Ready)
+
+        Write-Host "Kubo Daemon running (PID: $($DaemonProcess.Id))"
+
+        $gateway = Get-Content -Path "$env:IPFS_PATH\gateway"
+        
+        $hash.KuboGateway = $gateway
+        $hash.KuboDaemonID = $DaemonProcess.Id
+        # Kubo initilaized finish    
+    }
+    
+    $pskubo = [powershell]::Create().AddScript($StartIpfsKubo).AddArgument($hash)
+    $handlekubo = $pskubo.BeginInvoke()
     
     Add-Type -AssemblyName System.Web
     
@@ -664,6 +672,11 @@ $BrowserWindow = {
             {
                 & $AddNewTab -Url $params["url"]
             }
+        }
+        if($handlekubo.IsCompleted)
+        {
+            $result = $pskubo.EndInvoke($handlekubo)
+            $pskubo.Dispose()
         }
     })    
     
@@ -1419,7 +1432,7 @@ $BrowserWindow = {
     Stop-Transcript
     
     try {
-        Stop-Process -Id $DaemonProcess.Id -Force -ErrorAction SilentlyContinue
+        Stop-Process -Id $hash.KuboDaemonID -Force -ErrorAction SilentlyContinue
     } catch {
         Write-Host $_.Exception.Message
     }    
