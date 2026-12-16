@@ -1996,23 +1996,36 @@ $requestHandler = {
             
             if($currentExt -eq ".nostr")
             {
+                # resolve NDS domain
                 $targetUrl = Resolve-NDS -domain $targetUrl
-                #Add-Type -AssemblyName System.Windows.Forms;;[System.Windows.Forms.MessageBox]::Show($targetUrl1);
+                
             }
-            $target = $targetUrl -replace '://','/'
-            $gateway = $null
+            
+            $RawUrl = $null
             if($hash.KuboGateway)
             {
-                # use ipfs kubo gateway
-                $gateway = $hash.KuboGateway+"/"
+                # use ipfs kubo path gateway
+                #$target = $targetUrl -replace '://','/'
+                #$gateway = $hash.KuboGateway+"/"
+                #$RawUrl = $gateway+$target
+                
+                # use ipfs kubo subdomain gateway
+                $targetBuilder = [System.UriBuilder]$targetUrl
+                $gatewayUri = [System.Uri]$hash.KuboGateway
+                $targetHost = $targetBuilder.Host+"."+$targetBuilder.Scheme+".localhost"
+                $targetBuilder.Scheme = "http"
+                $targetBuilder.Host = $targetHost
+                $targetBuilder.Port = $gatewayUri.Port
+                $RawUrl = $targetBuilder.Uri.ToString()
             }
             else
             {
                 # fallback to publick gateway
+                $target = $targetUrl -replace '://','/'
                 $gateway = "https://ipfs.filebase.io/"
+                $RawUrl = $gateway+$target
             }
-            $RawUrl = $gateway+$target
-           
+            
             $handler = New-Object System.Net.Http.HttpClientHandler
             $client = New-Object System.Net.Http.HttpClient($handler)
 
