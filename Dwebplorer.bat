@@ -966,24 +966,31 @@ $BrowserWindow = {
         # Go
         $btnGo = New-Object System.Windows.Forms.Button
         $btnGo.Text = "Go"
-        $btnGo.Width = 60
+        $btnGo.Width = 50
         $btnGo.Location = New-Object Drawing.Point(5,5)
         
         # New Tab
         $btnNew = New-Object System.Windows.Forms.Button
         $btnNew.Text = "New"
-        $btnNew.Width = 60
-        $btnNew.Location = New-Object Drawing.Point(70,5) 
+        $btnNew.Width = 50
+        $btnNew.Location = New-Object Drawing.Point(60,5) 
         
         # Close Tab
         $btnClose = New-Object System.Windows.Forms.Button
         $btnClose.Text = "Close"
-        $btnClose.Width = 60
-        $btnClose.Location = New-Object Drawing.Point(135,5)         
+        $btnClose.Width = 50
+        $btnClose.Location = New-Object Drawing.Point(115,5)         
+
+        # Setting Tab
+        $btnSetting = New-Object System.Windows.Forms.Button
+        $btnSetting.Text = "..."
+        $btnSetting.Width = 50
+        $btnSetting.Location = New-Object Drawing.Point(170,5) 
         
         $panelR.Controls.Add($btnGo)
         $panelR.Controls.Add($btnNew)
         $panelR.Controls.Add($btnClose)
+        $panelR.Controls.Add($btnSetting)
 
         $panelL.Controls.AddRange(@(
             $btnBack,
@@ -1064,7 +1071,12 @@ $BrowserWindow = {
 					$tabControl.SelectedTab = $lastTab
 				}
             }            
-        }.GetNewClosure())            
+        }.GetNewClosure())  
+        
+        # Event Setting
+        $btnSetting.Add_Click({
+            & $AddNewTab -Url "dwebplorer://settings/"
+        }.GetNewClosure())    
         
         # Enter Address Bar
         $txtUrl.Add_KeyDown({
@@ -1254,7 +1266,9 @@ $BrowserWindow = {
                 $handler.UseProxy = $true
                 $client = [System.Net.Http.HttpClient]::new($handler)
                 
-                $proxyaddress = "http://127.0.0.1:"+$hash.Port                                 
+                $proxyaddress = "http://127.0.0.1:"+$hash.Port 
+                
+                $version = $hash.Version                                
 
                 # Web Resource Handler
                 $sender.CoreWebView2.add_WebResourceRequested({
@@ -1396,6 +1410,72 @@ $BrowserWindow = {
                                   # Custom response
                                   $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
                                   $reqArgs.Response = $response                            
+                            }
+                            elseif($domain -eq "settings")
+                            {
+                                  $htmlContent = '
+                                  <!DOCTYPE html>
+                                  <htmL>
+                                  <header>
+                                    <title>Settings</title>
+                                    <style>
+                                      body {
+                                        font-family: Arial, Helvetica, sans-serif;
+                                        font-size:1em;
+                                        background:#333333;
+                                        color:#ffffff;
+                                      }
+                                      
+                                      a,a:visited {
+                                        text-decoration:none;
+                                        color: #0000EE;
+                                      }
+                                      
+                                      table {
+                                        border-collapse: collapse;
+                                        background:#ffffff;
+                                        color:#000000;
+                                      }
+
+                                      td, th {
+                                        border: 1px solid #ddd;
+                                        padding: 5px;
+                                      }
+
+                                      tr:nth-child(even){background-color: #f2f2f2;}
+
+                                      tr:hover {background-color: #ddd;}
+
+                                      th {
+                                        padding-top: 5px;
+                                        padding-bottom: 5px;
+                                        text-align: center;
+                                        background-color: #282828;
+                                        color: white;
+                                      }
+                                    </style>
+                                  </header>
+                                  <body>
+                                      <script>
+                                      function github()
+                                      {
+                                        fetch("http://github.server.localhost")
+                                      }
+                                      </script>
+                                      <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
+                                          <div class="main" style="background:#3D3D3D;border-radius:10px 10px 10px 10px;padding:30px;">
+                                            <p>About</br></br>Dwebplorer '+$version+'</br>A Truly Decentralized P2P Web Browser</br></br><button onclick="github()">Github</button></p>
+                                          </div>
+                                      </div>
+                                  </body>
+                                  </html>
+                                  '
+                                  $bytes = [System.Text.Encoding]::UTF8.GetBytes($htmlContent)
+                                  $stream = New-Object System.IO.MemoryStream(,$bytes)
+                                  
+                                  # Custom response
+                                  $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
+                                  $reqArgs.Response = $response
                             }
                       }
                       elseif ($currentUri.Scheme -eq "ipfs" -or $currentUri.Scheme -eq "ipns")
@@ -1598,13 +1678,13 @@ $BrowserWindow = {
         $schemeList.Add($dwebplorerScheme)        
 
         # Route all traffic to proxy
-        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
+        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
         
-        # Block DNS and IP request except local
+        # Block DNS and IP request except local, caveat : localhost not proxied
         #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--disable-features=AsyncDns --host-resolver-rules=`"MAP * 0.0.0.0, EXCLUDE 127.0.0.1, EXCLUDE localhost`"", $null, $null, $false, $schemeList)
         
-        # Block DNS only
-        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`"", $null, $null, $false, $schemeList)               
+        # Block DNS only , caveat : chromium not include localhost in pac
+        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)               
                
         $envObj = `
         [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
@@ -1727,6 +1807,7 @@ $hash.ShellFileName = $ShellFileName
 $hash.ScriptFileData = $ScriptFileData
 $hash.ArgumentData = $ArgumentData
 $hash.ParamData = $ParamData
+$hash.Version = $VersionData
 
 $store = [HashTable]::Synchronized(@{})
 
@@ -2240,6 +2321,7 @@ $requestHandler = {
         $response = $Context.Response
         
         $RawUrl = $request.RawUrl
+        #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($RawUrl);
         
         # Detect direct request to listener address
         if($RawUrl.StartsWith("/"))
@@ -2434,7 +2516,6 @@ $requestHandler = {
             $client = New-Object System.Net.Http.HttpClient($handler)
             $result = $client.GetAsync($RawUrl).Result
             $bytes = $result.Content.ReadAsByteArrayAsync().Result
-            Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($result.StatusCode);
             $response.StatusCode = [int]$result.StatusCode
             $response.ContentType = $result.Content.Headers.ContentType.ToString()
             $response.ContentLength64 = $bytes.Length
@@ -2448,6 +2529,16 @@ $requestHandler = {
         {
             if ($targetName -eq "welcome")
             {
+              $response.StatusCode = 200
+              $buffer = [Text.Encoding]::UTF8.GetBytes("Welcome")
+              $response.ContentType = "text/html; charset=utf-8"
+              $response.OutputStream.Write($buffer,0,$buffer.Length)
+              $response.OutputStream.Close() 
+              return            
+            }
+            elseif ($targetName -eq "github")
+            {
+              Start-Process "https://nuzulul.github.io/Dwebplorer/";
               $response.StatusCode = 200
               $buffer = [Text.Encoding]::UTF8.GetBytes("Welcome")
               $response.ContentType = "text/html; charset=utf-8"
