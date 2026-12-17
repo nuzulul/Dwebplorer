@@ -632,12 +632,11 @@ $BrowserWindow = {
             Copy-Item $dll.FullName $LibFolder -Force
         }
 
-        $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+        $architecture = (Get-CimInstance Win32_OperatingSystem).OSArchitecture
         $arch = switch ($architecture) {
-            "X64"  { "x64" }
-            "X86"  { "x86" }
-            "Arm"  { "arm" }
-            "Arm64" { "arm64" }
+            "64-bit"  { "x64" }
+            "32-bit"  { "x86" }
+            "ARM 64-bit Processor" { "arm64" }
             Default { "unknown" }
         }
 
