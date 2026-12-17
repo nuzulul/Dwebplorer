@@ -456,12 +456,23 @@ function Install-App
 {
     if(Test-Path $ScriptFileData -PathType Leaf)
     {
-        
         # Copy script
         New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
         Copy-Item $ScriptFileData $AppFolder -Force
         Set-Content -Path $VersionFile -Value $VersionData
-        
+    }
+    else
+    {
+        # Download script
+        New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
+        Set-Content -Path $VersionFile -Value $VersionData
+        Invoke-WebRequest `
+          -Uri "https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat"
+          -OutFile $AppFile
+    }
+    
+    if(Test-Path $AppFile -PathType Leaf)
+    {    
         # Create shortcut
         New-Item -ItemType Directory -Path $MenuFolder -Force | Out-Null
         
