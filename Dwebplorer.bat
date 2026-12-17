@@ -467,7 +467,7 @@ function Install-App
         New-Item -ItemType Directory -Path $AppFolder -Force | Out-Null
         Set-Content -Path $VersionFile -Value $VersionData
         Invoke-WebRequest `
-          -Uri "https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat"
+          -Uri "https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat" `
           -OutFile $AppFile
     }
     
