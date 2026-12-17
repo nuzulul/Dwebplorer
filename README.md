@@ -9,7 +9,21 @@ Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) e
 
 ## Download
 
-* [Windows 10/11](https://github.com/nuzulul/Dwebplorer/zipball/main)
+* Zip : [Windows 10/11](https://github.com/nuzulul/Dwebplorer/zipball/main)
+
+* PowerShell command : 
+
+```
+irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex
+```
+* CMD command :
+
+```
+powershell -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex | iex"
+```
+```
+pwsh -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex | iex"
+```
 
 ## Supported Websites
 
