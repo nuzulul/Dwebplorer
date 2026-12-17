@@ -57,6 +57,20 @@ $ShellFileName = [System.IO.Path]::GetFileName((Get-Process -Id $PID).Path)
 $ShortcutWindowStyle = 7
 
 #########################################################################################
+### (20261217) Detect OS
+#########################################################################################
+
+if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') {
+    Write-Output "Windows"
+}
+else
+{
+    # Not Windows
+    Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Operating System is not supported");
+    exit
+}
+
+#########################################################################################
 ### (20261208) Detect if instance already exist
 #########################################################################################
 $AppId = 'Dwebplorer'
