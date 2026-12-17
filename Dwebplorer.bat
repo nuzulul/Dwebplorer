@@ -1374,15 +1374,6 @@ $BrowserWindow = {
                                                 <td><a href ="ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq">ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq</a></td>
                                                 <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/ipfs-uri/">Standard</a></td>
                                               </tr>
-                                              <!--<tr>
-                                                <td>IPFS Docs</td>
-                                                <td><a href ="ipfs://bafybeieva67sj7hiiywi4kxsamcc2t2y2pptni2ki6gu63azj3pkznbzna">ipfs://bafybeieva67sj7hiiywi4kxsamcc2t2y2pptni2ki6gu63azj3pkznbzna</a></td>
-                                              </tr>
-                                              <tr>
-                                                <td>Wikipedia</td>
-                                                <td><a href ="ipfs://bafybeiaysi4s6lnjev27ln5icwm6tueaw2vdykrtjkwiphwekaywqhcjze">ipfs://bafybeiaysi4s6lnjev27ln5icwm6tueaw2vdykrtjkwiphwekaywqhcjze</a></td>
-                                              </tr>
-                                              <tr>-->
                                                 <th colspan="3">IPNS - InterPlanetary Name System</th>
                                               <tr>
                                               <tr>
@@ -1393,13 +1384,9 @@ $BrowserWindow = {
                                               <tr>
                                                 <th colspan="3">DNSLink - Domain Name System Link</th>
                                               </tr>
-                                              <!--<tr>
-                                                <td>IPFS Docs</td>
-                                                <td><a href ="ipns://ipfs.tech">ipns://ipfs.tech</a></td>
-                                              </tr>-->
                                               <tr>
                                                 <td>DNSLink Format</td>
-                                                <td><a href="ipns://en.wikipedia-on-ipfs.org">ipns://en.wikipedia-on-ipfs.org</a></td>
+                                                <td><a href="ipns://ipfs.tech/">ipns://ipfs.tech</a></td>
                                                 <td><a href ="ipfs://bafybeiberqn7oisczeniv27afuqlcuk43gcn773p2gyzrpkunj62cm2jgm">Standard</a></td>
                                               </tr>
                                               <tr>
@@ -1410,10 +1397,6 @@ $BrowserWindow = {
                                                 <td><a href ="ipns://vitalik.eth">ipns://vitalik.eth</a></td>
                                                 <td><a href ="">Standard</a></td>
                                               </tr>
-                                              <!--<tr>
-                                                <td>Simple Page</td>
-                                                <td><a href ="ipns://simplepage.eth">ipns://simplepage.eth</a></td>
-                                              </tr>-->
                                               <tr>
                                                 <th colspan="3">NDS - Nostr Domain System</th>
                                               </tr>
@@ -1423,6 +1406,7 @@ $BrowserWindow = {
                                                 <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">Standard</a></td>
                                               </tr>
                                             </table>
+                                            <p style="text-align: center;background: #fff;padding: 5px;"><a href="ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr">Awesome dWeb</a></p>
                                           </div>
                                       </div>
                                   </body>
@@ -1483,7 +1467,7 @@ $BrowserWindow = {
                                       <script>
                                       function github()
                                       {
-                                        fetch("http://github.server.localhost")
+                                        fetch("dwebplorer://github/")
                                       }
                                       </script>
                                       <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
@@ -1501,6 +1485,29 @@ $BrowserWindow = {
                                   $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
                                   $reqArgs.Response = $response
                             }
+                            elseif($domain -eq "github")
+                            {
+                                  $htmlContent = '
+                                  <!DOCTYPE html>
+                                  <htmL>
+                                  <header>
+                                    <title>Github</title>
+                                  </header>
+                                  <body>
+                                      Github
+                                  </body>
+                                  </html>
+                                  '
+                                  Start-Process "https://nuzulul.github.io/Dwebplorer/";
+                                  
+                                  $bytes = [System.Text.Encoding]::UTF8.GetBytes($htmlContent)
+                                  $stream = New-Object System.IO.MemoryStream(,$bytes)
+                                  
+                                  # Custom response
+                                  $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
+                                  $reqArgs.Response = $response
+                            }
+
                       }
                       elseif ($currentUri.Scheme -eq "ipfs" -or $currentUri.Scheme -eq "ipns")
                       {                            
@@ -1702,13 +1709,13 @@ $BrowserWindow = {
         $schemeList.Add($dwebplorerScheme)        
 
         # Route all traffic to proxy
-        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
+        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
         
         # Block DNS and IP request except local, caveat : localhost not proxied
         #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--disable-features=AsyncDns --host-resolver-rules=`"MAP * 0.0.0.0, EXCLUDE 127.0.0.1, EXCLUDE localhost`"", $null, $null, $false, $schemeList)
         
         # Block DNS only , caveat : chromium not include localhost in pac
-        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)               
+        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)               
                
         $envObj = `
         [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
