@@ -1105,6 +1105,7 @@ $BrowserWindow = {
         # Enter Address Bar
         $txtUrl.Add_KeyDown({
             if ($_.KeyCode -eq "Enter") {
+                $_.SuppressKeyPress = $true
                 & $Navigate $txtUrl.Text
             }
         }.GetNewClosure())
@@ -1322,7 +1323,7 @@ $BrowserWindow = {
                                     <title>Welcome</title>
                                     <style>
                                       body {
-                                        font-family: Arial, Helvetica, sans-serif;
+                                        ont-family: BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                                         font-size:1em;
                                         background:#333333;
                                         color:#ffffff;
@@ -1355,17 +1356,78 @@ $BrowserWindow = {
                                         background-color: #282828;
                                         color: white;
                                       }
+                                      
+                                      .address-bar {
+                                        display: flex;
+                                        align-items: center;
+                                        width: 100%;
+                                        max-width: 1000px;
+                                        min-width:600px;
+                                        height: 40px;
+                                        background-color: #ffffff;
+                                        border: 1px solid #dfe1e5;
+                                        border-radius: 20px;
+                                        padding: 0 14px;
+                                        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+                                        transition: box-shadow 0.2s, border-color 0.2s;
+                                      }
+
+                                      .address-bar:focus-within {
+                                        border-color: #1a73e8;
+                                        box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+                                      }
+
+                                      .icon {
+                                        color: #5f6368;
+                                        margin-right: 10px;
+                                        display: flex;
+                                        align-items: center;
+                                      }
+
+                                      .address-input {
+                                        flex: 1;
+                                        border: none;
+                                        outline: none;
+                                        background: transparent;
+                                        font-size: 14px;
+                                        color: #202124;
+                                        caret-color: #1a73e8;
+                                      }
+
+                                      .address-input::placeholder {
+                                        color: #80868b;
+                                      }
                                     </style>
                                   </header>
                                   <body>
                                       <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
-                                          <div class="main" style="background:#3D3D3D;border-radius:10px 10px 10px 10px;padding:30px;">
+                                          <div class="main" style="border-radius:10px 10px 10px 10px;padding:30px;display: flex;flex-direction: column;flex-wrap: nowrap;justify-content: center;align-items: center;">
                                             <p>
                                               <span style="display:inline-block;width:100%;text-align:center;font-size:1.5rem;font-weight:bold;">Dwebplorer</span></br>
                                               <span style="display:inline-block;width:100%;text-align:center;font-size:1.1rem;font-weight:bold;">A Truly Decentralized P2P Web Browser</span></br></br>
-                                              <span style="display:inline-block;width:100%;text-align:center;">Supported Website Protocols</span>
                                             </p>
-                                            <table>
+                                            <div class="address-bar">
+                                              
+                                              <span class="icon">
+                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                                </svg>
+                                              </span>
+
+                                              
+                                              <input 
+                                                type="text" 
+                                                class="address-input" 
+                                                id="address" 
+                                                placeholder="ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq" 
+                                                autofocus
+                                              />
+                                            </div>
+                                            <p style="font-size:0.8em;color:#A8C7FA;">
+                                              <a style="color:#A8C7FA;" href="javascript:" id="btnprotocols">Supported Website Protocols</a> | <a style="color:#A8C7FA;" href="ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr">Awesome dWeb</a>
+                                            </p>
+                                            <table id="protocols" style="display:none;">
                                               <tr>
                                                 <th colspan="3">IPFS - InterPlanetary File System</th>
                                               </tr>
@@ -1406,7 +1468,37 @@ $BrowserWindow = {
                                                 <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">Standard</a></td>
                                               </tr>
                                             </table>
-                                            <p style="text-align: center;background: #fff;padding: 5px;"><a href="ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr">Awesome dWeb</a></p>
+                                            <script>
+                                              document.getElementById("btnprotocols").addEventListener("click", function(event) {
+                                                  let dis = document.getElementById("protocols").style.display
+                                                  if(dis === "none")
+                                                  {
+                                                    document.getElementById("protocols").style.display = "block"
+                                                  }
+                                                  else
+                                                  {
+                                                    document.getElementById("protocols").style.display = "none"
+                                                  }
+                                              })
+                                              document.getElementById("address").addEventListener("keydown", function(event) {
+                                                if (event.key === "Enter") {
+                                                  event.preventDefault();
+                                                  function isValidUrl(string) {
+                                                    try {
+                                                      new URL(string);
+                                                      return true;
+                                                    } catch {
+                                                      return false;
+                                                    }
+                                                  }
+                                                  const query = document.getElementById("address").value.trim()
+                                                  if (URL.canParse(query)) {
+                                                    document.getElementById("address").value = ""
+                                                    window.location.href = query
+                                                  }
+                                                }
+                                              });
+                                            </script>
                                           </div>
                                       </div>
                                   </body>
