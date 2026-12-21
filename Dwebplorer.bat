@@ -24,6 +24,8 @@ if %errorlevel% equ 0 (
 echo ####################################################################################
 echo # Dwebplorer                                                                       #
 echo # A Truly Decentralized P2P Web Browser                                            #
+echo # MIT License                                                                      #
+echo # Copyright (c) 2026 Nuzulul Zulkarnain                                            #
 echo # https://nuzulul.github.io/Dwebplorer/                                            #
 echo ####################################################################################
 
@@ -1440,7 +1442,7 @@ $BrowserWindow = {
                                               <tr>
                                               <tr>
                                                 <td>IPNS Format</td>
-                                                <td><a href ="ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/">ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/</a></td>
+                                                <td><a href ="ipns://k51qzi5uqu5dlchmlkykehdo632tz4iikxof0gwxfmqaiaodevs7bpd3vyjar5/">ipns://k51qzi5uqu5dlchmlkykehdo632tz4iikxof0gwxfmqaiaodevs7bpd3vyjar5/</a></td>
                                                 <td><a href ="ipfs://bafybeieqikrxw6kjbu2aojxr5ypfzb4gk75pkvrfzef6yiv6jucec427e4/ipns-uri/">Standard</a></td>
                                               </tr>
                                               <tr>
@@ -1464,7 +1466,7 @@ $BrowserWindow = {
                                               </tr>
                                               <tr>
                                                 <td>NDS Format</td>
-                                                <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr</a></td>
+                                                <td><a href ="ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr">ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr</a></td>
                                                 <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">Standard</a></td>
                                               </tr>
                                             </table>
@@ -1564,7 +1566,13 @@ $BrowserWindow = {
                                       </script>
                                       <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
                                           <div class="main" style="background:#3D3D3D;border-radius:10px 10px 10px 10px;padding:30px;">
-                                            <p>About</br></br>Dwebplorer '+$version+'</br>A Truly Decentralized P2P Web Browser</br></br><button onclick="github()">Github</button></p>
+                                            <p>
+                                            About</br></br>
+                                            Dwebplorer '+$version+'</br>
+                                            A Truly Decentralized P2P Web Browser</br>
+                                            MIT License</br>
+                                            Copyright (c) 2026 Nuzulul Zulkarnain</br></br>
+                                            <button onclick="github()">Github</button></p>
                                           </div>
                                       </div>
                                   </body>

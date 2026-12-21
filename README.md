@@ -5,11 +5,11 @@ A Truly Decentralized P2P Web Browser, Supporting IPFS and IPNS Protocols
 
 ## About
 
-Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom. Consequently, the browser is designed to support exclusive access to IPFS- and IPNS-based websites via a local IPFS Kubo node, while access to conventional websites via DNS is not permitted.
+Dwebplorer is an open-source browser dedicated to the decentralized web (dweb) ecosystem, prioritizing privacy, security, and freedom by exclusively supporting access to IPFS- and IPNS-based websites via a local Kubo IPFS node, while prohibiting access to conventional websites that rely on DNS.
 
 ## Download
 
-* Zip : [Windows 10/11](https://github.com/nuzulul/Dwebplorer/zipball/main)
+* ZIP download : [Windows 10/11](https://github.com/nuzulul/Dwebplorer/zipball/main)
 
 * PowerShell command : 
 
@@ -19,10 +19,10 @@ irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplo
 * CMD command :
 
 ```
-powershell -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex | iex"
+powershell -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex"
 ```
 ```
-pwsh -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex | iex"
+pwsh -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat | iex"
 ```
 
 ## Supported Websites
