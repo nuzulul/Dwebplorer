@@ -2333,11 +2333,13 @@ $requestHandler = {
 
         Write-Host "Initiating connection to $($Relays.Count) ... (Press Ctrl+C to stop)`n" -ForegroundColor Yellow
 
-        $content = $null
+        $events = [System.Collections.Generic.List[object]]::new()
 
         # Main thread for reading the queue & filtering out duplicates
         try {
             $Item = $null
+            $timeoutSeconds = 15
+            $endTime = (Get-Date).AddSeconds($timeoutSeconds)
             while ($true) {
                 if ($EventQueue.TryDequeue([ref]$Item)) {
                     switch ($Item.Type) {
@@ -2348,8 +2350,7 @@ $requestHandler = {
                                 $ShortPubkey = $Ev.pubkey.Substring(0, 8)
                                 Write-Host "[$HostName] [$ShortPubkey...] $($Ev.content)" -ForegroundColor Cyan
                                 Write-Host ("-" * 60) -ForegroundColor DarkGray
-                                $content = $Ev.content
-                                break
+                                $events.Add($Ev)
                             }
                         }
                         "STATUS" {
@@ -2361,10 +2362,15 @@ $requestHandler = {
                         "ERROR" {
                             Write-Host "[ERROR] $($Item.Relay): $($Item.Message)" -ForegroundColor Red
                         }
-                        default  { break }
                     }
                 }
-                else {
+                elseif((Get-Date) -ge $endTime)
+                {
+                    Write-Host "Timeout"
+                    break
+                }
+                else 
+                {
                     $completed = $true
                     foreach ($Worker in $Workers) {
                         if($Worker.Instance.InvocationStateInfo.State -eq "Running")
@@ -2382,7 +2388,7 @@ $requestHandler = {
         }
         catch
         {
-            Add-Type -AssemblyName System.Windows.Forms;;[System.Windows.Forms.MessageBox]::Show($_.Exception.Message);
+            Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($_.Exception.Message);
         }
         finally {
             Write-Host "`nStop all Runspaces and close connections..." -ForegroundColor Yellow
@@ -2393,9 +2399,13 @@ $requestHandler = {
             $RunspacePool.Close()
             $RunspacePool.Dispose()
             Write-Host "Finished."
-        }    
-
-        return $content
+        }
+            
+        $newestEvent = $events | Sort-Object -Property created_at -Descending | Select-Object -First 1
+        #$listString = $events | Format-List | Out-String
+        #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($listString);
+        
+        return $newestEvent.content
     }    
     
     ### (20261215) NDS handler ##########################################################
