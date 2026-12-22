@@ -2132,27 +2132,15 @@ $requestHandler = {
 
     ### (20261215) Nostr Domain System Resolver #########################################
     
-    function Get-ContentHash {
-        param([string]$hex)
-        
-        $Relays = @(
-            "wss://relay.damus.io",
-            "wss://nos.lol",
-            "wss://relay.snort.social",
-            "wss://nostr.bitcoiner.social",
-            "wss://nostr.mom",
-            "wss://relay.ditto.pub",
-            "wss://offchain.pub",
-            "wss://relay.primal.net"
+    function Get-NostrEvent {
+        param(
+          [string]$hex,
+          [string[]]$Relays,
+          [object]$Filter
         )
 
         # filter subscribe event
-        $FilterJson = (@{
-            kinds = @(32195)
-            authors = @($hex)
-            "#d" = @("contenthash")
-            limit = 5
-        } | ConvertTo-Json -Compress -Depth 5)
+        $FilterJson = ($Filter | ConvertTo-Json -Compress -Depth 5)
 
         # Queue Thread-Safe with PS 5.1
         $EventQueue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[PSObject]'
@@ -2405,8 +2393,38 @@ $requestHandler = {
         #$listString = $events | Format-List | Out-String
         #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($listString);
         
-        return $newestEvent.content
-    }    
+        return $newestEvent
+    }
+    
+    function Get-ContentHash {
+        param([string]$hex)
+        
+        $Relays = @(
+            "wss://relay.damus.io",
+            "wss://nos.lol",
+            "wss://relay.snort.social",
+            "wss://nostr.bitcoiner.social",
+            "wss://nostr.mom",
+            "wss://relay.ditto.pub",
+            "wss://offchain.pub",
+            "wss://relay.primal.net",
+            "wss://purplepag.es",
+            "wss://user.kindpag.es",
+            "wss://indexer.coracle.social",
+            "wss://directory.yabu.me",
+            "wss://profiles.nostr1.com"
+        )
+        
+        $Filter = @{
+            kinds = @(32195)
+            authors = @($hex)
+            "#d" = @("contenthash")
+            limit = 5
+        }
+                
+        $Event = Get-NostrEvent -hex $hex -Relays $Relays -Filter $Filter
+        return $Event.content
+    }
     
     ### (20261215) NDS handler ##########################################################
     function Resolve-NDS {
