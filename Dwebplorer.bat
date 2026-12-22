@@ -2148,7 +2148,7 @@ $requestHandler = {
 
         # block
         $WorkerScript = {
-            param($RelayUrl, $FilterJson, $Queue)
+            param($RelayUrl, $FilterJson, $Queue, $ctsToken)
             
             ### (20261216) Nostr Event Verifier #################################################
             
@@ -2223,7 +2223,8 @@ $requestHandler = {
 
             $SubId = "ps51-" + (Get-Random -Minimum 10000 -Maximum 99999)
             $Client = New-Object System.Net.WebSockets.ClientWebSocket
-            $CancellationToken = [System.Threading.CancellationToken]::None
+            #$CancellationToken = [System.Threading.CancellationToken]::None
+            $CancellationToken = $ctsToken
 
             try {
                 # timeout connection 10 s
@@ -2271,17 +2272,23 @@ $requestHandler = {
                                 Relay = $RelayUrl
                                 Event = $Msg[2]
                             })
+                            break
                             return
                         }
                         "EOSE" {
                             $Queue.Enqueue([PSCustomObject]@{ Type = "STATUS"; Relay = $RelayUrl; Message = "EOSE (Finished loading history)" })
+                            break
                             return
                         }
                         "NOTICE" {
                             $Queue.Enqueue([PSCustomObject]@{ Type = "NOTICE"; Relay = $RelayUrl; Message = $Msg[1] })
+                            break
                             return
                         }
-                        default  { return }
+                        default  { 
+                            break
+                            return 
+                        }
                     }
                 }
             }
@@ -2295,7 +2302,7 @@ $requestHandler = {
                         $CloseBytes = [System.Text.Encoding]::UTF8.GetBytes($CloseReq)
                         $CloseSegment = New-Object 'System.ArraySegment[byte]' -ArgumentList @(,$CloseBytes)
                         $Client.SendAsync($CloseSegment, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, $CancellationToken).GetAwaiter().GetResult()
-                        $Client.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "Selesai", $CancellationToken).GetAwaiter().GetResult()
+                        $Client.CloseAsync([System.Net.WebSockets.WebSocketCloseStatus]::NormalClosure, "Finish", $CancellationToken).GetAwaiter().GetResult()
                     } catch {}
                 }
                 $Client.Dispose()
@@ -2307,15 +2314,18 @@ $requestHandler = {
         $RunspacePool.Open()
 
         $Workers = New-Object System.Collections.ArrayList
+        
+        $cts = [System.Threading.CancellationTokenSource]::new()
 
         foreach ($Relay in $Relays) {
             $PSInstance = [PowerShell]::Create()
             $PSInstance.RunspacePool = $RunspacePool
-            [void]$PSInstance.AddScript($WorkerScript).AddArgument($Relay).AddArgument($FilterJson).AddArgument($EventQueue)
+            [void]$PSInstance.AddScript($WorkerScript).AddArgument($Relay).AddArgument($FilterJson).AddArgument($EventQueue).AddArgument($cts.Token)
 
             [void]$Workers.Add([PSCustomObject]@{
                 Instance = $PSInstance
                 Handle   = $PSInstance.BeginInvoke()
+                Relay    = $Relay
             })
         }
 
@@ -2326,10 +2336,15 @@ $requestHandler = {
         # Main thread for reading the queue & filtering out duplicates
         try {
             $Item = $null
-            $timeoutSeconds = 15
+            $timeoutSeconds = 10
             $endTime = (Get-Date).AddSeconds($timeoutSeconds)
             while ($true) {
-                if ($EventQueue.TryDequeue([ref]$Item)) {
+                if((Get-Date) -ge $endTime)
+                {
+                    Write-Host "Timeout"
+                    break
+                }
+                elseif ($EventQueue.TryDequeue([ref]$Item)) {
                     switch ($Item.Type) {
                         "EVENT" {
                             $Ev = $Item.Event
@@ -2351,11 +2366,6 @@ $requestHandler = {
                             Write-Host "[ERROR] $($Item.Relay): $($Item.Message)" -ForegroundColor Red
                         }
                     }
-                }
-                elseif((Get-Date) -ge $endTime)
-                {
-                    Write-Host "Timeout"
-                    break
                 }
                 else 
                 {
@@ -2380,18 +2390,27 @@ $requestHandler = {
         }
         finally {
             Write-Host "`nStop all Runspaces and close connections..." -ForegroundColor Yellow
+            $cts.Cancel()
             foreach ($Worker in $Workers) {
                 $Worker.Instance.Stop()
                 $Worker.Instance.Dispose()
             }
             $RunspacePool.Close()
-            $RunspacePool.Dispose()
+            $RunspacePool.Dispose()            
+            
+            <#$null = [System.Threading.Tasks.Task]::Run([Action]{
+                foreach ($Worker in $Workers) {
+                  $Worker.Instance.Stop()
+                  $Worker.Instance.Dispose()
+                }
+                $RunspacePool.Close()
+                $RunspacePool.Dispose()
+            })#>
+            
             Write-Host "Finished."
         }
             
         $newestEvent = $events | Sort-Object -Property created_at -Descending | Select-Object -First 1
-        #$listString = $events | Format-List | Out-String
-        #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($listString);
         
         return $newestEvent
     }
@@ -2399,7 +2418,7 @@ $requestHandler = {
     function Get-ContentHash {
         param([string]$hex)
         
-        $Relays = @(
+        $DefaultRelays = @(
             "wss://relay.damus.io",
             "wss://nos.lol",
             "wss://relay.snort.social",
@@ -2416,13 +2435,40 @@ $requestHandler = {
         )
         
         $Filter = @{
+            kinds = @(10002)
+            authors = @($hex)
+            limit = 1
+        }
+                
+        $Event = Get-NostrEvent -hex $hex -Relays $DefaultRelays -Filter $Filter
+        
+        $FullRelays = [System.Collections.Generic.HashSet[string]]::new()
+        
+        foreach($url in $DefaultRelays)
+        {
+            [void]$FullRelays.Add($url)
+        }
+        
+        if($Event)
+        {
+            foreach ($tag in $Event.tags) {
+                if ($tag.Count -ge 2 -and $tag[0] -eq 'r') {
+                    [void]$FullRelays.Add($tag[1])
+                }
+            }
+        }
+        
+        $Filter = @{
             kinds = @(32195)
             authors = @($hex)
             "#d" = @("contenthash")
-            limit = 5
+            limit = 1
         }
-                
-        $Event = Get-NostrEvent -hex $hex -Relays $Relays -Filter $Filter
+        
+        $Event = Get-NostrEvent -hex $hex -Relays $FullRelays -Filter $Filter
+        #$listString = $Event | Format-List | Out-String
+        #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show($listString);
+        
         return $Event.content
     }
     
@@ -2813,3 +2859,6 @@ finally {
     $runspacePool.Close()
     $runspacePool.Dispose()
 }
+
+#Force close this powershell
+Get-Process powershell, pwsh -ErrorAction SilentlyContinue | Where-Object { $_.Id -eq $PID } | Stop-Process -Force
