@@ -57,6 +57,8 @@ pwsh -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/hea
 
 * [Galacteek](https://gitlab.com/galacteek/galacteek)
 
-## Awesome dweb
+## Awesome
 
-[https://github.com/nuzulul/awesome-dweb](https://github.com/nuzulul/awesome-dweb)
+[Awesome dWeb - https://github.com/nuzulul/awesome-dweb](https://github.com/nuzulul/awesome-dweb)
+
+[Dwebplorer on IPFS - ipfs://bafkreifi3i2qkmxm5uyrvtjvy3keklybhzp5kqzpbnyuhvajjqkw37g4cu/](ipfs://bafkreifi3i2qkmxm5uyrvtjvy3keklybhzp5kqzpbnyuhvajjqkw37g4cu/)
