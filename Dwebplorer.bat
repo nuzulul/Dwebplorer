@@ -44,7 +44,7 @@ $ArgumentData = "#ArgumentData#"
 $VersionData = "0.0.1"
 
 $AppName = "Dwebplorer"
-$AppDescription = "Dwebplorer - A native browser for p2p decentralized website"
+$AppDescription = "Dwebplorer - A Truly Decentralized P2P Web Browser"
 $AppIcon = "C:\Windows\System32\Shell32.dll,014"
 $AppIconPath = "C:\Windows\System32\Shell32.dll"
 $AppIconIndex = 014
@@ -158,7 +158,7 @@ using System.Text;
 
 public static class Bip340Verifier
 {
-    // Parameter kurva secp256k1
+    // Kurva secp256k1 param
     private static readonly BigInteger P  = BigInteger.Parse("0FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F", NumberStyles.HexNumber);
     private static readonly BigInteger N  = BigInteger.Parse("0FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141", NumberStyles.HexNumber);
     private static readonly BigInteger Gx = BigInteger.Parse("079BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798", NumberStyles.HexNumber);
@@ -241,7 +241,7 @@ public static class Bip340Verifier
 
     private static BigInteger BytesToBigInt(byte[] bytes)
     {
-        // BigInteger .NET menggunakan Little-Endian, konversi dari Big-Endian
+        // BigInteger .NET using Little-Endian, convert from Big-Endian
         byte[] le = new byte[bytes.Length + 1];
         for (int i = 0; i < bytes.Length; i++)
             le[bytes.Length - 1 - i] = bytes[i];
@@ -1459,15 +1459,15 @@ $BrowserWindow = {
                                               <tr>
                                                 <td>ENS Format</td>
                                                 <td><a href ="ipns://vitalik.eth">ipns://vitalik.eth</a></td>
-                                                <td><a href ="">Standard</a></td>
+                                                <td><a href ="ipns://planetable.eth/B8A3D2D3-40AC-4248-B013-D51FFA608768/">Standard</a></td>
                                               </tr>
                                               <tr>
                                                 <th colspan="3">NDS - Nostr Domain System</th>
                                               </tr>
                                               <tr>
                                                 <td>NDS Format</td>
-                                                <td><a href ="ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr">ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr</a></td>
-                                                <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">Standard</a></td>
+                                                <td><a href ="ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr">ipns://npub1ezxrxrulf983pxv0s2rg43hmnkq2f8u2jws335u8zhyqfd0x7llqu8c9he.nostr</a></td>
+                                                <td><a href ="ipns://npub1jcaprh2xqzvwyle6a8tfsulaxdjrcllw9j2zcv058fa3ml4z056su7rr8u.nostr/nds.html">Standard</a></td>
                                               </tr>
                                             </table>
                                             <script>
@@ -1559,9 +1559,10 @@ $BrowserWindow = {
                                   </header>
                                   <body>
                                       <script>
-                                      function github()
+                                      function homepage()
                                       {
-                                        fetch("dwebplorer://github/")
+                                        //fetch("dwebplorer://github/")
+                                        window.location.href = "ipfs://bafkreifi3i2qkmxm5uyrvtjvy3keklybhzp5kqzpbnyuhvajjqkw37g4cu/"
                                       }
                                       </script>
                                       <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
@@ -1572,7 +1573,7 @@ $BrowserWindow = {
                                             A Truly Decentralized P2P Web Browser</br>
                                             MIT License</br>
                                             Copyright (c) 2026 Nuzulul Zulkarnain</br></br>
-                                            <button onclick="github()">Github</button></p>
+                                            <button onclick="homepage()">Homepage</button></p>
                                           </div>
                                       </div>
                                   </body>

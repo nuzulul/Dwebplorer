@@ -33,11 +33,11 @@ pwsh -Command "irm https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/hea
 
 - [IPNS URI (ipns://)](https://specs.ipfs.tech/ipns-uri/)
 
-	- IPNS Format = [ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/](ipns://k51qzi5uqu5dgv8kzl1anc0m74n6t9ffdjnypdh846ct5wgpljc7rulynxa74a/)
+	- IPNS Format = [ipns://k51qzi5uqu5dlchmlkykehdo632tz4iikxof0gwxfmqaiaodevs7bpd3vyjar5/](ipns://k51qzi5uqu5dlchmlkykehdo632tz4iikxof0gwxfmqaiaodevs7bpd3vyjar5/)
 
 - [DNSLink Standard](https://dnslink.dev/)
 
-	- DNSLink Format = [ipns://en.wikipedia-on-ipfs.org](ipns://en.wikipedia-on-ipfs.org)
+	- DNSLink Format = [ipns://ipfs.tech/](ipns://ipfs.tech/)
 
 - [ENS](https://support.ens.domains/en/articles/17452873-add-a-decentralised-website-to-your-name)
 
