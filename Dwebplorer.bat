@@ -430,6 +430,7 @@ if($ArgumentData -eq "-uninstallnext")
         Remove-Item $AppFile -Force
         Remove-Item $VersionFile -Force
         Remove-Item $ShortcutDesktop -Force
+        Remove-Item -Path $AppFolder -Recurse -Force
         if(!(Test-Path $AppFile -PathType Leaf) -and !(Test-Path $VersionFile -PathType Leaf) -and !(Test-Path $MenuFolder -PathType Container) -and !(Test-Path $ShortcutDesktop -PathType Leaf) )
         {
               [System.Windows.Forms.MessageBox]::Show('Uninstall Success','Dwebplorer')
@@ -517,7 +518,7 @@ function Install-App
         New-ItemProperty -Path $path -Name "NoRepair" -Value 1 -PropertyType DWord -Force | Out-Null        
 
         # Create Uninstallation Command in registry
-        $Uninstall = "Add-Type -AssemblyName System.Windows.Forms;`$path = `"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dwebplorer`";Remove-Item -Path `$path -Recurse -Force;Remove-Item -Path `""+$MenuFolder+"`" -Recurse -Force;Remove-Item `""+$AppFile+"`" -Force;Remove-Item `""+$VersionFile+"`" -Force;Remove-Item `""+$ShortcutDesktop+"`" -Force;if(!(Test-Path `""+$AppFile+"`" -PathType Leaf) -and !(Test-Path `""+$VersionFile+"`" -PathType Leaf) -and !(Test-Path `""+$MenuFolder+"`" -PathType Container) -and !(Test-Path `""+$ShortcutDesktop+"`" -PathType Leaf) ){[System.Windows.Forms.MessageBox]::Show('Uninstall Success','Dwebplorer');}else{[System.Windows.Forms.MessageBox]::Show('Uninstall Failed','Dwebplorer');}"
+        $Uninstall = "Add-Type -AssemblyName System.Windows.Forms;`$path = `"HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Dwebplorer`";Remove-Item -Path `$path -Recurse -Force;Remove-Item -Path `""+$MenuFolder+"`" -Recurse -Force;Remove-Item `""+$AppFile+"`" -Force;Remove-Item `""+$VersionFile+"`" -Force;Remove-Item `""+$ShortcutDesktop+"`" -Force;Remove-Item -Path `""+$AppFolder+"`" -Recurse -Force;if(!(Test-Path `""+$AppFile+"`" -PathType Leaf) -and !(Test-Path `""+$VersionFile+"`" -PathType Leaf) -and !(Test-Path `""+$MenuFolder+"`" -PathType Container) -and !(Test-Path `""+$ShortcutDesktop+"`" -PathType Leaf) ){[System.Windows.Forms.MessageBox]::Show('Uninstall Success','Dwebplorer');}else{[System.Windows.Forms.MessageBox]::Show('Uninstall Failed','Dwebplorer');}"
         $RegPath = "HKCU:\Software\Dwebplorer"
         if (-not (Test-Path $RegPath)) {
             New-Item -Path $RegPath -Force | Out-Null
@@ -563,7 +564,7 @@ $BrowserWindow = {
       $ErrorActionPreference="SilentlyContinue"
       Stop-Transcript | out-null
       $ErrorActionPreference="Continue"
-      Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\log\ps-log.txt" -append
+      Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer\log\ps-log.txt" -append
     }
 
     function Wait-ServerLaunch
@@ -584,7 +585,7 @@ $BrowserWindow = {
     # Load WebView2 DLL
     function Get-WebView2Assemblies {
 
-        $LibFolder = "$($env:LOCALAPPDATA)\narojilstudio\WebView2"
+        $LibFolder = "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer\WebView2"
 
         if (Test-Path "$LibFolder\Microsoft.Web.WebView2.WinForms.dll") {
             return $LibFolder
@@ -598,21 +599,36 @@ $BrowserWindow = {
 
         $ProgressWindow = {
                 Param($hash2)
-                $form = New-Object System.Windows.Forms.Form;
+                
+                Add-Type -AssemblyName System.Windows.Forms
+                Add-Type -AssemblyName System.Drawing
+                [System.Windows.Forms.Application]::EnableVisualStyles()
+
+                $form = New-Object System.Windows.Forms.Form
                 $form.Text = 'Setup Dwebplorer';
-                $form.Size = New-Object System.Drawing.Size(300,150);
-                $form.StartPosition = 'CenterScreen';
+                $form.Size = New-Object System.Drawing.Size(350, 110)
+                $form.StartPosition = "CenterScreen"
                 $form.TopMost = $true
                 $form.Icon = $hash2.Icon
-                $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+                $form.FormBorderStyle = "None"
+
+                $label = New-Object System.Windows.Forms.Label
+                $label.Location = New-Object System.Drawing.Point(20, 20)
+                $label.Size = New-Object System.Drawing.Size(310, 20)
+                $label.Text = "Please wait, setup WebView2 SDK..."
+                $form.Controls.Add($label)
+
+                $progressBar = New-Object System.Windows.Forms.ProgressBar
+                $progressBar.Location = New-Object System.Drawing.Point(20, 50)
+                $progressBar.Size = New-Object System.Drawing.Size(310, 20)
+                $progressBar.Style = "Marquee"
+                $progressBar.MarqueeAnimationSpeed = 30
+                $form.Controls.Add($progressBar)
+
                 $form.Add_Shown({
                     $form.Activate()
-                })            
-                $label = New-Object System.Windows.Forms.Label;
-                $label.Text = 'Setup Dwebplorer ...';
-                $label.Size = New-Object System.Drawing.Size(120,40);
-                $label.Location = New-Object System.Drawing.Point(80,60);
-                $form.Controls.Add($label);
+                })
+                
                 $hash2.Form = $form
                 [void]$form.ShowDialog()              
         }
@@ -631,7 +647,7 @@ $BrowserWindow = {
         $ProgressPreference = 'SilentlyContinue'
 
         Invoke-WebRequest `
-            -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2" `
+            -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4402.50" `
             -OutFile $NuGetPackage
 
         Expand-Archive `
@@ -705,21 +721,36 @@ $BrowserWindow = {
         
             $ProgressWindow = {
                     Param($hash2)
-                    $form = New-Object System.Windows.Forms.Form;
+                    
+                    Add-Type -AssemblyName System.Windows.Forms
+                    Add-Type -AssemblyName System.Drawing
+                    [System.Windows.Forms.Application]::EnableVisualStyles()
+
+                    $form = New-Object System.Windows.Forms.Form
                     $form.Text = 'Setup Dwebplorer';
-                    $form.Size = New-Object System.Drawing.Size(300,150);
-                    $form.StartPosition = 'CenterScreen';
+                    $form.Size = New-Object System.Drawing.Size(350, 110)
+                    $form.StartPosition = "CenterScreen"
                     $form.TopMost = $true
                     $form.Icon = $hash2.Icon
-                    $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+                    $form.FormBorderStyle = "None"
+
+                    $label = New-Object System.Windows.Forms.Label
+                    $label.Location = New-Object System.Drawing.Point(20, 20)
+                    $label.Size = New-Object System.Drawing.Size(310, 20)
+                    $label.Text = "Please wait, setup WebView2 Runtime..."
+                    $form.Controls.Add($label)
+
+                    $progressBar = New-Object System.Windows.Forms.ProgressBar
+                    $progressBar.Location = New-Object System.Drawing.Point(20, 50)
+                    $progressBar.Size = New-Object System.Drawing.Size(310, 20)
+                    $progressBar.Style = "Marquee"
+                    $progressBar.MarqueeAnimationSpeed = 30
+                    $form.Controls.Add($progressBar)
+
                     $form.Add_Shown({
                         $form.Activate()
-                    })            
-                    $label = New-Object System.Windows.Forms.Label;
-                    $label.Text = 'Setup WebView2 ...';
-                    $label.Size = New-Object System.Drawing.Size(120,40);
-                    $label.Location = New-Object System.Drawing.Point(80,60);
-                    $form.Controls.Add($label);
+                    })
+
                     $hash2.Form = $form
                     [void]$form.ShowDialog()              
             }
@@ -758,10 +789,19 @@ $BrowserWindow = {
 
     Install-WebView2Runtime
     
+    $RuntimeVer = [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::GetAvailableBrowserVersionString()
+    $RuntimeVer = ($RuntimeVer.Split("."))[2]
+    $SdkVer = (Get-Item "$WebView2Folder\Microsoft.Web.WebView2.Core.dll").VersionInfo.ProductVersion
+    $SdkVer = ($SdkVer.Split("."))[2]
+    if([int]$RuntimeVer -lt [int]$SdkVer)
+    {
+      [System.Windows.Forms.MessageBox]::Show("Please update the Microsoft Edge WebView2 Runtime to the latest version!","Error");
+    }
+    
     # Download IPFS Kubo
     function Get-IpfsKuboFolder {
 
-        $LibFolder = "$($env:LOCALAPPDATA)\narojilstudio\IpfsKubo"
+        $LibFolder = "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer\IpfsKubo"
 
         if (Test-Path "$LibFolder\kubo\ipfs.exe") {
             return $LibFolder
@@ -775,21 +815,36 @@ $BrowserWindow = {
         
         $ProgressWindow = {
                 Param($hash2)
-                $form = New-Object System.Windows.Forms.Form;
+                
+                Add-Type -AssemblyName System.Windows.Forms
+                Add-Type -AssemblyName System.Drawing
+                [System.Windows.Forms.Application]::EnableVisualStyles()
+
+                $form = New-Object System.Windows.Forms.Form
                 $form.Text = 'Setup Dwebplorer';
-                $form.Size = New-Object System.Drawing.Size(300,150);
-                $form.StartPosition = 'CenterScreen';
+                $form.Size = New-Object System.Drawing.Size(350, 110)
+                $form.StartPosition = "CenterScreen"
                 $form.TopMost = $true
                 $form.Icon = $hash2.Icon
-                $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+                $form.FormBorderStyle = "None"
+
+                $label = New-Object System.Windows.Forms.Label
+                $label.Location = New-Object System.Drawing.Point(20, 20)
+                $label.Size = New-Object System.Drawing.Size(310, 20)
+                $label.Text = "Please wait, setup IPFS Kubo..."
+                $form.Controls.Add($label)
+
+                $progressBar = New-Object System.Windows.Forms.ProgressBar
+                $progressBar.Location = New-Object System.Drawing.Point(20, 50)
+                $progressBar.Size = New-Object System.Drawing.Size(310, 20)
+                $progressBar.Style = "Marquee"
+                $progressBar.MarqueeAnimationSpeed = 30
+                $form.Controls.Add($progressBar)
+
                 $form.Add_Shown({
                     $form.Activate()
-                })            
-                $label = New-Object System.Windows.Forms.Label;
-                $label.Text = 'Setup Ipfs Kubo ...';
-                $label.Size = New-Object System.Drawing.Size(120,40);
-                $label.Location = New-Object System.Drawing.Point(80,60);
-                $form.Controls.Add($label);
+                })   
+
                 $hash2.Form = $form
                 [void]$form.ShowDialog()              
         }
@@ -1787,7 +1842,7 @@ $BrowserWindow = {
             }        
         })
         
-        $userDataFolder = Join-Path $env:TEMP "DwebplorerData"  
+        $userDataFolder = Join-Path "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer" "DwebplorerData"  
         
         $schemeList = New-Object 'System.Collections.Generic.List[Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration]'
         
@@ -1991,7 +2046,7 @@ $requestHandler = {
       $ErrorActionPreference="SilentlyContinue"
       Stop-Transcript | out-null
       $ErrorActionPreference="Continue"
-      Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\log\ps1-log.txt" -append  
+      Start-Transcript -path "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer\log\ps1-log.txt" -append  
     }        
     
     ### (20261215) Nostr Bech32 Decorder Encoder ########################################
