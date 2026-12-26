@@ -1214,13 +1214,16 @@ $BrowserWindow = {
                     param($coreSender, $eventArgs)
                     $sender.Visible = $true
                     $tabPage = $sender.Parent
-					$fullTitle = $coreSender.DocumentTitle+" | "+$sender.Source.AbsoluteUri
-					$tabPage.ToolTipText = $fullTitle
-					if ($fullTitle.Length -gt 20) {
-						$tabPage.Text = $fullTitle.Substring(0, 17) + "..."
-					} else {
-						$tabPage.Text = $fullTitle
-					}
+                    $fullTitle = $coreSender.DocumentTitle+" | "+$sender.Source.AbsoluteUri
+                    $tabPage.ToolTipText = $fullTitle
+                    if ($fullTitle.Length -gt 20) {
+                      $tabPage.Text = $fullTitle.Substring(0, 17) + "..."
+                    } else {
+                      $tabPage.Text = $fullTitle
+                    }
+                    $foundControls = $tabPage.Controls.Find("txtUrl", $true)
+                    $txtUrl = $foundControls[0]
+                    $txtUrl.Text = $sender.Source.AbsoluteUri
                 }.GetNewClosure())
 
                 # Intercept new windows (target="_blank", window.open, or context menu)
