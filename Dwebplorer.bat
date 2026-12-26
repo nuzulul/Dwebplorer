@@ -1090,9 +1090,22 @@ $BrowserWindow = {
 
         $statusLabel = New-Object System.Windows.Forms.ToolStripStatusLabel
         $statusLabel.Name = "statusLabel"
+        $statusLabel.Spring = $true
         $statusLabel.Text = "Ready"
+        $statusLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+        
+        $progressBar = New-Object System.Windows.Forms.ToolStripProgressBar
+        $progressBar.Name = "progressBar"
+        $progressBar.Minimum = 0
+        $progressBar.Maximum = 100
+        $progressBar.Value = 0
+        $progressBar.Width = 150
+        $progressBar.Style = "Marquee"
+        $progressBar.MarqueeAnimationSpeed = 30
+        $progressBar.Visible = $false
 
         $statusBar.Items.Add($statusLabel)
+        $statusBar.Items.Add($progressBar)
 
         # WebView2
         $webview = New-Object Microsoft.Web.WebView2.WinForms.WebView2
@@ -1257,6 +1270,9 @@ $BrowserWindow = {
                     $foundControls = $statusBar.Items.Find("statusLabel", $true)                    
                     $statusLabel = $foundControls[0]
                     $statusLabel.Text = "Loading..."
+                    $foundControls = $statusBar.Items.Find("progressBar", $true)                    
+                    $progressBar = $foundControls[0]
+                    $progressBar.Visible = $true
                     
                     #intercept custom scheme uri
                     if($eventArgs)
@@ -1288,6 +1304,9 @@ $BrowserWindow = {
                     $foundControls = $statusBar.Items.Find("statusLabel", $true)                    
                     $statusLabel = $foundControls[0]
                     $statusLabel.Text = "Done" 
+                    $foundControls = $statusBar.Items.Find("progressBar", $true)                    
+                    $progressBar = $foundControls[0]
+                    $progressBar.Visible = $false
                     
                     $foundControls = $tabPage.Controls.Find("txtUrl", $true)
                     $txtUrl = $foundControls[0]
