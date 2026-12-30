@@ -1592,6 +1592,64 @@ $BrowserWindow = {
                             }
                             elseif($domain -eq "settings")
                             {
+                                  $path = $currentUri.AbsolutePath
+                                  $pathContent = switch ($path) {
+                                    "/about" {
+                                        '
+                                        <script>
+                                          function homepage()
+                                          {
+                                            document.querySelector("#homepage").classList.add("button--loading");
+                                            window.location.href = "ipfs://bafkreifi3i2qkmxm5uyrvtjvy3keklybhzp5kqzpbnyuhvajjqkw37g4cu/"
+                                          }
+                                          async function github()
+                                          {
+                                            document.querySelector("#github").classList.add("button--loading");
+                                            await fetch("dwebplorer://command/github")
+                                            document.querySelector("#github").classList.remove("button--loading");
+                                          }
+                                          async function update()
+                                          {
+                                            document.querySelector("#status").innerText = ""
+                                            document.querySelector("#update").classList.add("button--loading");
+                                            let res = await fetch("dwebplorer://command/update")
+                                            let data = await res.json()
+                                            if(data.update)
+                                            {
+                                              let info = "Successfully updated to version "+data.version
+                                              document.querySelector("#status").innerText = info
+                                            }
+                                            else
+                                            {
+                                              let info = "Dwebplorer is up to date"
+                                              document.querySelector("#status").innerText = info
+                                            }
+                                            document.querySelector("#update").classList.remove("button--loading");
+                                          }
+                                        </script>
+                                        <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
+                                            <div style="background:#3D3D3D;border-radius:10px 10px 10px 10px;padding:30px;">
+                                              <p>
+                                                About</br></br>
+                                                Dwebplorer '+$version+'</br>
+                                                A Truly Decentralized P2P Web Browser</br>
+                                                MIT License</br>
+                                                Copyright (c) 2026 Nuzulul Zulkarnain</br></br>
+                                                <button class="buttonspinner" id="homepage" onclick="homepage()"><span class="button__text">Homepage</span></button><button class="buttonspinner" id="update" onclick="update()"><span class="button__text">Check for update</span></button></br></br>
+                                                <span id="status"></span>
+                                              </p>
+                                            </div>
+                                        </div>'
+                                    }
+                                    default {
+                                      '
+                                        <script>
+
+                                            window.location.href = "dwebplorer://settings/about"
+                                        </script>
+                                      '
+                                    }
+                                  }
                                   $htmlContent = '
                                   <!DOCTYPE html>
                                   <htmL>
@@ -1610,48 +1668,91 @@ $BrowserWindow = {
                                         color: #0000EE;
                                       }
                                       
-                                      table {
-                                        border-collapse: collapse;
-                                        background:#ffffff;
-                                        color:#000000;
+                                      .sidenav {
+                                        height: 100%; 
+                                        width: 160px; 
+                                        position: fixed; 
+                                        z-index: 1; 
+                                        top: 0; 
+                                        left: 0;
+                                        background-color: #111; 
+                                        overflow-x: hidden; 
+                                        padding-top: 20px;
                                       }
 
-                                      td, th {
-                                        border: 1px solid #ddd;
-                                        padding: 5px;
+                                      
+                                      .sidenav a {
+                                        padding: 6px 8px 6px 16px;
+                                        text-decoration: none;
+                                        font-size: 25px;
+                                        color: #818181;
+                                        display: block;
                                       }
 
-                                      tr:nth-child(even){background-color: #f2f2f2;}
+                                      
+                                      .sidenav a:hover {
+                                        color: #f1f1f1;
+                                      }
 
-                                      tr:hover {background-color: #ddd;}
+                                      
+                                      .main {
+                                        margin-left: 160px; 
+                                        padding: 0px 10px;
+                                      }
 
-                                      th {
-                                        padding-top: 5px;
-                                        padding-bottom: 5px;
-                                        text-align: center;
-                                        background-color: #282828;
-                                        color: white;
+                                      
+                                      @media screen and (max-height: 450px) {
+                                        .sidenav {padding-top: 15px;}
+                                        .sidenav a {font-size: 18px;}
+                                      }
+                                      
+                                      .buttonspinner {
+                                        position: relative;
+                                        cursor:pointer;
+                                      }
+
+                                      .button__text {
+                                        transition: all 0.2s;
+                                      }
+
+                                      .button--loading .button__text {
+                                        visibility: hidden;
+                                        opacity: 0;
+                                      }
+
+                                      .button--loading::after {
+                                        content: "";
+                                        position: absolute;
+                                        width: 5px;
+                                        height: 5px;
+                                        top: 0;
+                                        left: 0;
+                                        right: 0;
+                                        bottom: 0;
+                                        margin: auto;
+                                        border: 4px solid transparent;
+                                        border-top-color: #111;
+                                        border-radius: 50%;
+                                        animation: button-loading-spinner 1s ease infinite;
+                                      }
+
+                                      @keyframes button-loading-spinner {
+                                        from {
+                                          transform: rotate(0turn);
+                                        }
+
+                                        to {
+                                          transform: rotate(1turn);
+                                        }
                                       }
                                     </style>
                                   </header>
                                   <body>
-                                      <script>
-                                      function homepage()
-                                      {
-                                        //fetch("dwebplorer://github/")
-                                        window.location.href = "ipfs://bafkreifi3i2qkmxm5uyrvtjvy3keklybhzp5kqzpbnyuhvajjqkw37g4cu/"
-                                      }
-                                      </script>
-                                      <div style="display:flex;flex-direction: column;flex-wrap: nowrap;align-content: center;justify-content: center;align-items: center;height:90vh;">
-                                          <div class="main" style="background:#3D3D3D;border-radius:10px 10px 10px 10px;padding:30px;">
-                                            <p>
-                                            About</br></br>
-                                            Dwebplorer '+$version+'</br>
-                                            A Truly Decentralized P2P Web Browser</br>
-                                            MIT License</br>
-                                            Copyright (c) 2026 Nuzulul Zulkarnain</br></br>
-                                            <button onclick="homepage()">Homepage</button></p>
-                                          </div>
+                                      <div class="sidenav">
+                                        <a href="dwebplorer://settings/about">About</a>
+                                      </div>
+                                      <div class="main">
+                                        '+$pathContent+'
                                       </div>
                                   </body>
                                   </html>
@@ -1663,27 +1764,76 @@ $BrowserWindow = {
                                   $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
                                   $reqArgs.Response = $response
                             }
-                            elseif($domain -eq "github")
+                            elseif($domain -eq "command")
                             {
-                                  $htmlContent = '
-                                  <!DOCTYPE html>
-                                  <htmL>
-                                  <header>
-                                    <title>Github</title>
-                                  </header>
-                                  <body>
-                                      Github
-                                  </body>
-                                  </html>
-                                  '
-                                  Start-Process "https://nuzulul.github.io/Dwebplorer/";
+                                  $json  = '{"ok":true}'
                                   
-                                  $bytes = [System.Text.Encoding]::UTF8.GetBytes($htmlContent)
-                                  $stream = New-Object System.IO.MemoryStream(,$bytes)
+                                  $path = $currentUri.AbsolutePath
+                                  if($path -eq "/github")
+                                  {
+                                      Start-Process "https://nuzulul.github.io/Dwebplorer/";
+                                      $json = '{"github":true}'
+                                  }
+                                  elseif ($path -eq "/update")
+                                  {
+                                    $Uri = "https://raw.githubusercontent.com/nuzulul/Dwebplorer/refs/heads/main/Dwebplorer.bat"
+
+                                    $rawContent = (Invoke-WebRequest -Uri $Uri -UseBasicParsing).Content
+
+                                    ($rawContent -split "\r?\n") | Where-Object { $_ -ne "" } | ForEach-Object {
+                                        if($_.StartsWith("`$VersionData"))
+                                        {
+                                            $newversion = $_.Split('"')[1]
+                                            if([Version]$newversion -gt [Version]$version)
+                                            {
+                                                $AppFile = "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer\Dwebplorer.bat"
+                                                Set-Content -Path $AppFile -Value $rawContent
+                                                $VersionFile = "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer\Dwebplorer.version"
+                                                Set-Content -Path $VersionFile -Value $newversion
+                                                $json = '{"update":true,"version":"'+$newversion+'"}'
+                                            }
+                                        }
+                                    }
+                                  }
                                   
-                                  # Custom response
-                                  $response = $coreSender.Environment.CreateWebResourceResponse($stream, 200, "OK", "Content-Type: text/html; charset=utf-8")
-                                  $reqArgs.Response = $response
+                                  $req     = $reqArgs.Request
+                                  $headers = $req.Headers
+                                  $origin  = if ($headers.Contains('Origin')) { $headers.GetHeader('Origin') } else { '*' }
+
+                                  if ($req.Method -eq 'OPTIONS') {
+                                      $corsHeaders = @(
+                                          "Access-Control-Allow-Origin: $origin"
+                                          'Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS'
+                                          'Access-Control-Allow-Headers: Content-Type, Authorization'
+                                          'Access-Control-Max-Age: 86400'
+                                          'Vary: Origin'
+                                      ) -join "`n"
+
+                                      $reqArgs.Response = $coreSender.Environment.CreateWebResourceResponse(
+                                          $null,
+                                          204,
+                                          'No Content',
+                                          $corsHeaders
+                                      )
+                                      return
+                                  }
+
+                                  $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+                                  $ms    = [System.IO.MemoryStream]::new($bytes)
+
+                                  $respHeaders = @(
+                                      'Content-Type: application/json; charset=utf-8'
+                                      "Access-Control-Allow-Origin: $origin"
+                                      'Vary: Origin'
+                                  ) -join "`n"
+
+                                  $reqArgs.Response = $coreSender.Environment.CreateWebResourceResponse(
+                                      $ms,
+                                      200,
+                                      'OK',
+                                      $respHeaders
+                                  )
+
                             }
 
                       }
