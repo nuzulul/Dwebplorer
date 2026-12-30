@@ -41,7 +41,7 @@ param (
 )
 $ScriptFileData = "#ScriptFileData#"
 $ArgumentData = "#ArgumentData#"
-$VersionData = "0.0.1"
+$VersionData = "0.0.2"
 
 $AppName = "Dwebplorer"
 $AppDescription = "Dwebplorer - A Truly Decentralized P2P Web Browser"
