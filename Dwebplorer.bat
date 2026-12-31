@@ -1006,24 +1006,32 @@ $BrowserWindow = {
         $btnBack.Text = "<"
         $btnBack.Width = 40
         $btnBack.Location = New-Object Drawing.Point(5,5)
+        $btnBackInfo = New-Object System.Windows.Forms.ToolTip
+        $btnBackInfo.SetToolTip($btnBack, "Back")
 
         # Forward
         $btnForward = New-Object System.Windows.Forms.Button
         $btnForward.Text = ">"
         $btnForward.Width = 40
         $btnForward.Location = New-Object Drawing.Point(50,5)
+        $btnForwardInfo = New-Object System.Windows.Forms.ToolTip
+        $btnForwardInfo.SetToolTip($btnForward, "Forward")
 
         # Refresh
         $btnRefresh = New-Object System.Windows.Forms.Button
         $btnRefresh.Text = "<>"
         $btnRefresh.Width = 40
         $btnRefresh.Location = New-Object Drawing.Point(95,5)
+        $btnRefreshInfo = New-Object System.Windows.Forms.ToolTip
+        $btnRefreshInfo.SetToolTip($btnRefresh, "Refresh")
 
         # Home
         $btnHome = New-Object System.Windows.Forms.Button
         $btnHome.Text = "Home"
         $btnHome.Width = 60
         $btnHome.Location = New-Object Drawing.Point(140,5)
+        $btnHomeInfo = New-Object System.Windows.Forms.ToolTip
+        $btnHomeInfo.SetToolTip($btnHome, "Home")
 
         # Address Bar
         $txtUrl = New-Object System.Windows.Forms.TextBox
@@ -1049,24 +1057,32 @@ $BrowserWindow = {
         $btnGo.Text = "Go"
         $btnGo.Width = 50
         $btnGo.Location = New-Object Drawing.Point(5,5)
+        $btnGoInfo = New-Object System.Windows.Forms.ToolTip
+        $btnGoInfo.SetToolTip($btnGo, "Go")
         
         # New Tab
         $btnNew = New-Object System.Windows.Forms.Button
-        $btnNew.Text = "New"
+        $btnNew.Text = "+"
         $btnNew.Width = 50
         $btnNew.Location = New-Object Drawing.Point(60,5) 
+        $btnNewInfo = New-Object System.Windows.Forms.ToolTip
+        $btnNewInfo.SetToolTip($btnNew, "New tab")
         
         # Close Tab
         $btnClose = New-Object System.Windows.Forms.Button
-        $btnClose.Text = "Close"
+        $btnClose.Text = "x"
         $btnClose.Width = 50
-        $btnClose.Location = New-Object Drawing.Point(115,5)         
+        $btnClose.Location = New-Object Drawing.Point(115,5)
+        $btnCloseInfo = New-Object System.Windows.Forms.ToolTip
+        $btnCloseInfo.SetToolTip($btnClose, "Close tab")        
 
         # Setting Tab
         $btnSetting = New-Object System.Windows.Forms.Button
         $btnSetting.Text = "..."
         $btnSetting.Width = 50
         $btnSetting.Location = New-Object Drawing.Point(170,5) 
+        $btnSettingInfo = New-Object System.Windows.Forms.ToolTip
+        $btnSettingInfo.SetToolTip($btnSetting, "Menu")
         
         $panelR.Controls.Add($btnGo)
         $panelR.Controls.Add($btnNew)
@@ -1165,11 +1181,19 @@ $BrowserWindow = {
 					$tabControl.SelectedTab = $lastTab
 				}
             }            
-        }.GetNewClosure())  
+        }.GetNewClosure()) 
+        
+        $settingMenu = New-Object System.Windows.Forms.ContextMenuStrip 
+        $itemMenuSettings = $settingMenu.Items.Add("Settings")
+        
+        $itemMenuSettings.Add_Click({
+            & $AddNewTab -Url "dwebplorer://settings/"
+        }.GetNewClosure()) 
         
         # Event Setting
         $btnSetting.Add_Click({
-            & $AddNewTab -Url "dwebplorer://settings/"
+            $point = New-Object System.Drawing.Point(0, $btnSetting.Height)
+            $settingMenu.Show($btnSetting, $point)
         }.GetNewClosure())    
         
         # Enter Address Bar
