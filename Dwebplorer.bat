@@ -990,6 +990,46 @@ $BrowserWindow = {
         param([string]$Url)
         $script:TabCounter++ 
         
+        $userDataFolder = Join-Path "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer" "DwebplorerData" 
+        
+        $schemeList = New-Object 'System.Collections.Generic.List[Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration]'
+        
+        $IpfsScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("ipfs")
+        $IpfsScheme.TreatAsSecure = $true
+        $IpfsScheme.HasAuthorityComponent = $true   
+        $IpfsScheme.AllowedOrigins.Add("*")
+        $schemeList.Add($IpfsScheme) 
+
+        $IpnsScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("ipns")
+        $IpnsScheme.TreatAsSecure = $true
+        $IpnsScheme.HasAuthorityComponent = $true   
+        $IpnsScheme.AllowedOrigins.Add("*")
+        $schemeList.Add($IpnsScheme) 
+        
+        $dwebplorerScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("dwebplorer")
+        $dwebplorerScheme.TreatAsSecure = $true
+        $dwebplorerScheme.HasAuthorityComponent = $true   
+        $dwebplorerScheme.AllowedOrigins.Add("*")
+        $schemeList.Add($dwebplorerScheme)    
+
+        # Route all traffic to proxy
+        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
+        
+        # Block DNS and IP request except local, caveat : localhost not proxied
+        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--disable-features=AsyncDns --host-resolver-rules=`"MAP * 0.0.0.0, EXCLUDE 127.0.0.1, EXCLUDE localhost`"", $null, $null, $false, $schemeList)
+        
+        # Block DNS only , caveat : chromium not include localhost in pac
+        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)  
+        
+        $WebView2Options.AreBrowserExtensionsEnabled = $true             
+               
+        $envObj = `
+        [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
+            $null,
+            $userDataFolder,
+            $WebView2Options
+        ).Result
+        
         # Create a new TabPage
         $tabPage = New-Object System.Windows.Forms.TabPage
         $tabPage.Text = "Loading..."
@@ -1158,7 +1198,9 @@ $BrowserWindow = {
             catch {
                 [System.Windows.Forms.MessageBox]::Show("Invalid URL format", "Error")
             }
-        }.GetNewClosure()    
+        }.GetNewClosure()
+        
+   
         
         # Event Go
         $btnGo.Add_Click({
@@ -1184,15 +1226,191 @@ $BrowserWindow = {
         }.GetNewClosure()) 
         
         $settingMenu = New-Object System.Windows.Forms.ContextMenuStrip 
-        $itemMenuSettings = $settingMenu.Items.Add("Settings")
         
-        $itemMenuSettings.Add_Click({
-            & $AddNewTab -Url "dwebplorer://settings/"
-        }.GetNewClosure()) 
+        $CreateMenu = {
+            $listTask = $webview.CoreWebView2.Profile.GetBrowserExtensionsAsync()         
+            $timer = New-Object System.Windows.Forms.Timer
+            $timer.Interval = 25
+
+            $timer.Tag = @{
+                listTask = $listTask
+                settingMenu = $settingMenu
+                userDataFolder = $userDataFolder
+                envObj = $envObj
+                hash = $hash
+            }
+
+            $timer.add_Tick({
+                param($t, $tickArgs)
+                $ctx = $t.Tag
+                if (-not $ctx.listTask.IsCompleted) { return }
+                $t.Stop()
+                try {
+                    $settingMenu.Items.Clear()
+                    $extensions = $ctx.listTask.GetAwaiter().GetResult()
+                    
+                    foreach ($ext in $extensions)
+                    {
+                        if($ext.IsEnabled -and ($ext.Name -ne "Microsoft Clipboard Extension") -and ($ext.Name -ne "Microsoft Edge PDF Viewer"))
+                        {
+                          $itemMenuSettings = $settingMenu.Items.Add($ext.Name)
+                          
+                          function Get-ExtensionManifestInfo {
+                              param($extId, $baseUserDataDir)
+
+                              $prefsPath = Join-Path $baseUserDataDir "EBWebView\Default\Secure Preferences"
+                              if (-not (Test-Path $prefsPath)) { return $null }
+
+                              try {
+                                  $prefs = Get-Content -Path $prefsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                                  $extSetting = $prefs.extensions.settings.PSObject.Properties[$extId].Value
+                                  
+                                  if (-not $extSetting -or -not $extSetting.path) { return $null }
+
+                                  $extFolder = $extSetting.path
+                                  $manifestPath = Join-Path $extFolder "manifest.json"
+                                  if (-not (Test-Path $manifestPath)) { return $null }
+
+                                  $manifest = Get-Content -Path $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                                  
+                                  $popupRel = $null
+                                  if ($manifest.action.default_popup) { $popupRel = $manifest.action.default_popup }
+                                  elseif ($manifest.browser_action.default_popup) { $popupRel = $manifest.browser_action.default_popup }
+
+                                  $iconObj = $null
+                                  if ($manifest.action.default_icon) { $iconObj = $manifest.action.default_icon }
+                                  elseif ($manifest.browser_action.default_icon) { $iconObj = $manifest.browser_action.default_icon }
+                                  elseif ($manifest.icons) { $iconObj = $manifest.icons }
+
+                                  $iconRel = $null
+                                  if ($iconObj -is [string]) {
+                                      $iconRel = $iconObj
+                                  } elseif ($iconObj) {
+                                      foreach ($size in @("32", "48", "24", "16", "128")) {
+                                          if ($iconObj.PSObject.Properties[$size]) {
+                                              $iconRel = $iconObj.$size
+                                              break
+                                          }
+                                      }
+                                      if (-not $iconRel) {
+                                          $firstProp = $iconObj.PSObject.Properties | Select-Object -First 1
+                                          if ($firstProp) { $iconRel = $firstProp.Value }
+                                      }
+                                  }
+
+                                  $iconFullPath = $null
+                                  if ($iconRel) {
+                                      $candidate = Join-Path $extFolder ($iconRel.TrimStart('/') -replace '/', '\')
+                                      if (Test-Path $candidate) { $iconFullPath = $candidate }
+                                  }
+
+                                  return [PSCustomObject]@{
+                                      IconPath  = $iconFullPath
+                                      PopupPath = $popupRel
+                                  }
+                              } catch {
+                                  Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                  return $null
+                              }
+                          }
+                          
+                          function Load-ImageUnlocked {
+                              param($filePath)
+                              if (-not $filePath -or -not (Test-Path $filePath)) { return $null }
+                              try {
+                                  $bytes = [System.IO.File]::ReadAllBytes($filePath)
+                                  $ms = New-Object System.IO.MemoryStream(,$bytes)
+                                  return [System.Drawing.Image]::FromStream($ms)
+                              } catch {
+                                  return $null
+                              }
+                          }
+                          
+                          $meta = Get-ExtensionManifestInfo -extId $ext.Id -baseUserDataDir $ctx.userDataFolder
+                          
+                          $img  = if ($meta) { Load-ImageUnlocked -filePath $meta.IconPath } else { $null }
+                          $popup = if ($meta) { $meta.PopupPath } else { $null }
+                          
+                          $itemMenuSettings.Name = $ext.Id
+                          $itemMenuSettings.Tag = $popup
+                          $itemMenuSettings.Image = $img
+                          
+                          $itemMenuSettings.Add_Click({
+                              param($btnSender, $e)
+                              if($btnSender.Tag)
+                              {
+                                
+                                try{
+                                  function Show-ExtensionPopup {
+                                      param($extId, $extName, $popupPath)
+
+                                      if (-not $popupPath) {
+                                          [System.Windows.Forms.MessageBox]::Show("No popup.", "Error")
+                                          return
+                                      }
+
+                                      $popupForm = New-Object System.Windows.Forms.Form
+                                      $popupForm.Text = $extName
+                                      $popupForm.Size = New-Object System.Drawing.Size(380, 500)
+                                      $popupForm.MinimizeBox = $false
+                                      $popupForm.MaximizeBox = $false
+                                      $popupForm.ShowInTaskbar = $false
+                                      $popupForm.StartPosition = "Manual"
+                                      $popupForm.FormBorderStyle = "None"
+                                      
+                                      $point = $ctx.hash.Form.PointToScreen([System.Drawing.Point]::Empty)
+                                      $popupForm.Location = New-Object System.Drawing.Point(($ctx.hash.Form.Width - 400 + $ctx.hash.Form.Left), ($point.Y + 80))
+
+                                      $popupWebView = New-Object Microsoft.Web.WebView2.WinForms.WebView2
+                                      $popupWebView.Dock = [System.Windows.Forms.DockStyle]::Fill
+                                      $popupForm.Controls.Add($popupWebView)
+
+                                      $popupForm.add_Load({
+                                          $popupWebView.EnsureCoreWebView2Async($ctx.envObj) | Out-Null
+                                          $cleanPath = $popupPath.TrimStart('/')
+                                          $popupWebView.Source = [Uri]"chrome-extension://$extId/$cleanPath"
+                                      })
+                                      
+                                      $popupForm.add_Deactivate({
+                                          $popupForm.Close()
+                                      }.GetNewClosure())
+
+                                      [void]$popupForm.Show($ctx.hash.Form)
+                                  }
+                                  
+                                  Show-ExtensionPopup -extId $btnSender.Name -extName $btnSender.Name -popupPath $btnSender.Tag
+                                }catch{
+                                  Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                }
+                              }
+                              else
+                              {
+                                [System.Windows.Forms.MessageBox]::Show("No action available")
+                              }
+                          }.GetNewClosure())
+                        }
+                    }
+                    
+                    $itemMenuSettings = $settingMenu.Items.Add("Settings")
+                    $itemMenuSettings.Add_Click({
+                        & $AddNewTab -Url "dwebplorer://settings/"
+                    }) 
+                }
+                catch 
+                { 
+                    Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                }
+                finally {
+                    $t.Dispose()
+                }
+            })
+            $timer.Start()                    
+        }.GetNewClosure() 
         
         # Event Setting
         $btnSetting.Add_Click({
-            $point = New-Object System.Drawing.Point(0, $btnSetting.Height)
+            #& $CreateMenu
+            $point = New-Object System.Drawing.Point(($btnSetting.Width-$settingMenu.Width), $btnSetting.Height)
             $settingMenu.Show($btnSetting, $point)
         }.GetNewClosure())    
         
@@ -1233,6 +1451,11 @@ $BrowserWindow = {
             param($sender, $e)
             
             if ($e.IsSuccess) {
+            
+                # Create menu
+                $CreateMenu = $CreateMenu
+                & $CreateMenu
+                
                 # Update the tab title when the page title changes
                 $sender.CoreWebView2.add_DocumentTitleChanged({
                     param($coreSender, $eventArgs)
@@ -1920,6 +2143,7 @@ $BrowserWindow = {
                                           coreSender = $coreSender
                                           ReqArgs     = $reqArgs
                                           Deferral    = $deferral
+                                          CreateMenu = $CreateMenu
                                       }
 
                                       $timer.add_Tick({
@@ -1929,6 +2153,8 @@ $BrowserWindow = {
                                           $t.Stop()
                                           try {
                                               $extensions = $ctx.listTask.GetAwaiter().GetResult()
+                                              
+                                              & $ctx.CreateMenu
                                               
                                               $json  = '{"nochange":true}'
                                               $extensionList = foreach ($ext in $extensions) {
@@ -2266,6 +2492,7 @@ $BrowserWindow = {
                                             coreSender = $coreSender
                                             ReqArgs     = $reqArgs
                                             Deferral    = $deferral
+                                            CreateMenu = $CreateMenu
                                         }
 
                                         $timer.add_Tick({
@@ -2286,6 +2513,7 @@ $BrowserWindow = {
                                                     coreSender = $ctx.coreSender
                                                     ReqArgs     = $ctx.reqArgs
                                                     Deferral    = $ctx.deferral
+                                                    CreateMenu = $ctx.CreateMenu
                                                 }
 
                                                 $timer.add_Tick({
@@ -2296,6 +2524,8 @@ $BrowserWindow = {
                                                     try {
                                                         $extensions = $ctx.listTask.GetAwaiter().GetResult()
                                                         #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Total Extensions Found: $($extensions.Count)");
+                                                        
+                                                        & $ctx.CreateMenu
                                                         
                                                         $json  = '{"nochange":true}'
                                                         $extensionList = foreach ($ext in $extensions) {
@@ -2571,47 +2801,7 @@ $BrowserWindow = {
                 Write-Host $e.InitializationException.Message
                 [System.Windows.Forms.MessageBox]::Show($e.InitializationException.Message)
             }        
-        })
-        
-        $userDataFolder = Join-Path "$($env:LOCALAPPDATA)\narojilstudio\Dwebplorer" "DwebplorerData"  
-        
-        $schemeList = New-Object 'System.Collections.Generic.List[Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration]'
-        
-        $IpfsScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("ipfs")
-        $IpfsScheme.TreatAsSecure = $true
-        $IpfsScheme.HasAuthorityComponent = $true   
-        $IpfsScheme.AllowedOrigins.Add("*")
-        $schemeList.Add($IpfsScheme) 
-
-        $IpnsScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("ipns")
-        $IpnsScheme.TreatAsSecure = $true
-        $IpnsScheme.HasAuthorityComponent = $true   
-        $IpnsScheme.AllowedOrigins.Add("*")
-        $schemeList.Add($IpnsScheme) 
-        
-        $dwebplorerScheme = New-Object Microsoft.Web.WebView2.Core.CoreWebView2CustomSchemeRegistration("dwebplorer")
-        $dwebplorerScheme.TreatAsSecure = $true
-        $dwebplorerScheme.HasAuthorityComponent = $true   
-        $dwebplorerScheme.AllowedOrigins.Add("*")
-        $schemeList.Add($dwebplorerScheme)    
-
-        # Route all traffic to proxy
-        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
-        
-        # Block DNS and IP request except local, caveat : localhost not proxied
-        #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--disable-features=AsyncDns --host-resolver-rules=`"MAP * 0.0.0.0, EXCLUDE 127.0.0.1, EXCLUDE localhost`"", $null, $null, $false, $schemeList)
-        
-        # Block DNS only , caveat : chromium not include localhost in pac
-        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)  
-        
-        $WebView2Options.AreBrowserExtensionsEnabled = $true             
-               
-        $envObj = `
-        [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
-            $null,
-            $userDataFolder,
-            $WebView2Options
-        ).Result
+        }.GetNewClosure()) 
 
         $webview.EnsureCoreWebView2Async($envObj)    
         
