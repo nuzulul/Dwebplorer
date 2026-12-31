@@ -1388,6 +1388,7 @@ $BrowserWindow = {
                     $currentUri = [System.Uri]$reqArgs.Request.Uri
                     $uriBuilder = [System.UriBuilder]$reqArgs.Request.Uri
                     $deferralcomplete = $true
+                    
                     try
                     {   
                       if ($currentUri.Scheme -eq "dwebplorer") 
@@ -1594,6 +1595,92 @@ $BrowserWindow = {
                             {
                                   $path = $currentUri.AbsolutePath
                                   $pathContent = switch ($path) {
+                                    "/extensions" {
+                                        '
+                                          <script>
+                                            function chromestore()
+                                            {
+                                              let dis = document.querySelector("#chromestorepanel").style.display
+                                              if (dis === "none")
+                                              {
+                                                document.querySelector("#chromestorepanel").style.display = "block"
+                                              }
+                                              else
+                                              {
+                                                document.querySelector("#chromestorepanel").style.display = "none"
+                                              }
+                                            }
+                                            async function removeext(e)
+                                            {
+                                              let id = e.dataset.extid
+                                              e.classList.add("button--loading")
+                                              let res = await fetch("dwebplorer://command/removeextension?id="+id)
+                                              e.classList.remove("button--loading")
+                                              let json = await res.json()
+                                              if (!json.nochange)
+                                              {
+                                                if (json.removeextension)
+                                                {
+                                                    let res = await fetch("dwebplorer://command/listextension")
+                                                    let json = await res.json()
+                                                    if (!json.nochange)
+                                                    {
+                                                      listext(json)
+                                                    }
+                                                }
+                                              }
+                                            }
+                                            function listext(json){
+                                              let arr = json
+                                              let html = ""
+                                              for(let item of arr)
+                                              {
+                                                if(item.IsEnabled && item.Name !== "Microsoft Clipboard Extension" && item.Name !== "Microsoft Edge PDF Viewer")
+                                                {
+                                                    let str = "<div style=margin-top:10px;margin-bottom:10px;border-radius:4px;border:1px;border-style:solid;border-color:#3D3D3D;padding-top:0.5rem;padding-bottom:0.5rem;padding-left:0.75rem;padding-right:0.75rem;><div style=float:left;>"+item.Name+"</div><div style=float:right;><button class=buttonspinner data-extid="+item.Id+" onclick=removeext(this)><span class=button__text>Remove</span></button></div><div style=clear:both;></div></div>"
+                                                    html += str
+                                                }
+                                              }
+                                              document.querySelector("#chromestorelist").innerHTML = html
+                                            }
+                                            async function installchromestore()
+                                            {
+                                              let val = document.querySelector("#chromestoreurl").value
+                                              document.querySelector("#installchromestore").classList.add("button--loading")
+                                              let res = await fetch("dwebplorer://command/installextension?url="+val)
+                                              document.querySelector("#installchromestore").classList.remove("button--loading")
+                                              let json = await res.json()
+                                              if (!json.nochange)
+                                              {
+                                                document.querySelector("#chromestoreurl").value = ""
+                                                listext(json)
+                                              }
+                                            }
+                                            document.addEventListener("DOMContentLoaded",async ()=>{
+                                              let res = await fetch("dwebplorer://command/listextension")
+                                              let json = await res.json()
+                                              if (!json.nochange)
+                                              {
+                                                listext(json)
+                                              }
+                                            })
+                                          </script>
+                                          <p>Extension Management</p>
+                                          <div>
+                                              <button class="buttonspinner" id="chromestore" onclick="chromestore()"><span class="button__text">Install from Chrome Web Store URL</span></button>
+                                              <!--<button class="buttonspinner" id="file" onclick="file()"><span class="button__text">Install from file (.zip or .crx)</span></button>-->
+                                              <div id="chromestorepanel" style="display:none;margin-top:10px;margin-bottom:10px;padding: 0.5rem 0.75rem;border-radius: 4px;border:1px solid #3D3D3D;">
+                                                <input type="url" id="chromestoreurl" placeholder="https://chrome.google.com/webstore/detail/..." style="width: stretch;margin-bottom:5px;">
+                                                <button class="buttonspinner" id="installchromestore" onclick="installchromestore()"><span class="button__text">Install</span></button>
+                                              </div>
+                                              <div id="chromestoremain" style="margin-top:10px;margin-bottom:10px;padding: 0.5rem 0.75rem;border-radius: 4px;border:1px solid #3D3D3D;">
+                                                  <p>Installed extensions</p>
+                                                  <div id="chromestorelist">
+                                                  </div>
+                                              </div>
+                                          </div>
+                                        '
+                                    }
                                     "/about" {
                                         '
                                         <script>
@@ -1749,6 +1836,7 @@ $BrowserWindow = {
                                   </header>
                                   <body>
                                       <div class="sidenav">
+                                        <a href="dwebplorer://settings/extensions">Extensions</a>
                                         <a href="dwebplorer://settings/about">About</a>
                                       </div>
                                       <div class="main">
@@ -1766,7 +1854,7 @@ $BrowserWindow = {
                             }
                             elseif($domain -eq "command")
                             {
-                                  $json  = '{"ok":true}'
+                                  $json  = '{"nochange":true}'
                                   
                                   $path = $currentUri.AbsolutePath
                                   if($path -eq "/github")
@@ -1793,6 +1881,453 @@ $BrowserWindow = {
                                                 $json = '{"update":true,"version":"'+$newversion+'"}'
                                             }
                                         }
+                                    }
+                                  }
+                                  elseif ($path -eq "/listextension")
+                                  {
+                                      $deferralcomplete = $false
+                                      
+                                      $listTask = $coreSender.Profile.GetBrowserExtensionsAsync()         
+                                      $timer = New-Object System.Windows.Forms.Timer
+                                      $timer.Interval = 25
+
+                                      $timer.Tag = @{
+                                          listTask = $listTask
+                                          coreSender = $coreSender
+                                          ReqArgs     = $reqArgs
+                                          Deferral    = $deferral
+                                      }
+
+                                      $timer.add_Tick({
+                                          param($t, $tickArgs)
+                                          $ctx = $t.Tag
+                                          if (-not $ctx.listTask.IsCompleted) { return }
+                                          $t.Stop()
+                                          try {
+                                              $extensions = $ctx.listTask.GetAwaiter().GetResult()
+                                              
+                                              $json  = '{"nochange":true}'
+                                              $extensionList = foreach ($ext in $extensions) {
+                                                  [PSCustomObject]@{
+                                                      Id        = $ext.Id
+                                                      Name      = $ext.Name
+                                                      IsEnabled = $ext.IsEnabled
+                                                  }
+                                              }
+                                              $json = @($extensionList) | ConvertTo-Json -Depth 2
+                                              
+                                              $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+                                              $ms    = [System.IO.MemoryStream]::new($bytes)
+                                              
+                                              $req     = $ctx.reqArgs.Request
+                                              $headers = $req.Headers
+                                              $origin  = if ($headers.Contains('Origin')) { $headers.GetHeader('Origin') } else { '*' }
+
+                                              $respHeaders = @(
+                                                  'Content-Type: application/json; charset=utf-8'
+                                                  "Access-Control-Allow-Origin: $origin"
+                                                  'Vary: Origin'
+                                              ) -join "`n"
+
+                                              $ctx.reqArgs.Response = $ctx.coreSender.Environment.CreateWebResourceResponse(
+                                                  $ms,
+                                                  200,
+                                                  'OK',
+                                                  $respHeaders
+                                              )
+                                          }
+                                          catch 
+                                          { 
+                                              Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                          }
+                                          finally {
+                                              $ctx.Deferral.Complete()
+                                              $t.Dispose()
+                                          }
+                                      })
+                                      $timer.Start() 
+                                  }
+                                  elseif ($path -eq "/removeextension")
+                                  {
+                                    $params = [System.Web.HttpUtility]::ParseQueryString($currentUri.Query)
+                                    if($params["id"] -ne "")
+                                    {
+                                        $deferralcomplete = $false
+                                        $id = $params["id"]
+                                        
+                                        $listTask = $coreSender.Profile.GetBrowserExtensionsAsync()          
+                                        $timer = New-Object System.Windows.Forms.Timer
+                                        $timer.Interval = 25
+
+                                        $timer.Tag = @{
+                                            listTask = $listTask
+                                            coreSender = $coreSender
+                                            ReqArgs     = $reqArgs
+                                            Deferral    = $deferral
+                                            Id = $id
+                                        }
+
+                                        $timer.add_Tick({
+                                            param($t, $tickArgs)
+                                            $ctx = $t.Tag
+                                            if (-not $ctx.listTask.IsCompleted) { return }
+                                            $t.Stop()
+                                            try {
+                                                $extensions = $ctx.listTask.GetAwaiter().GetResult()
+                                                
+                                                $target = $null
+                                                
+                                                foreach ($ext in $extensions) {
+                                                  if ($ext.Id -eq $ctx.Id) {
+                                                    $target = $ext
+                                                  }
+                                                }
+                                                
+                                                $removeTask = $target.RemoveAsync()     
+                                                $timer = New-Object System.Windows.Forms.Timer
+                                                $timer.Interval = 25
+
+                                                $timer.Tag = @{
+                                                    removeTask = $removeTask
+                                                    coreSender = $ctx.coreSender
+                                                    ReqArgs     = $ctx.reqArgs
+                                                    Deferral    = $ctx.deferral
+                                                }
+
+                                                $timer.add_Tick({
+                                                    param($t, $tickArgs)
+                                                    $ctx = $t.Tag
+                                                    if (-not $ctx.removeTask.IsCompleted) { return }
+                                                    $t.Stop()
+                                                    try {
+                                                        
+                                                        $json  = '{"removeextension":true}'
+                                                        
+                                                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+                                                        $ms    = [System.IO.MemoryStream]::new($bytes)
+                                                        
+                                                        $req     = $ctx.reqArgs.Request
+                                                        $headers = $req.Headers
+                                                        $origin  = if ($headers.Contains('Origin')) { $headers.GetHeader('Origin') } else { '*' }
+
+                                                        $respHeaders = @(
+                                                            'Content-Type: application/json; charset=utf-8'
+                                                            "Access-Control-Allow-Origin: $origin"
+                                                            'Vary: Origin'
+                                                        ) -join "`n"
+
+                                                        $ctx.reqArgs.Response = $ctx.coreSender.Environment.CreateWebResourceResponse(
+                                                            $ms,
+                                                            200,
+                                                            'OK',
+                                                            $respHeaders
+                                                        )
+                                                    }
+                                                    catch 
+                                                    { 
+                                                        Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                                    }
+                                                    finally {
+                                                        $ctx.Deferral.Complete()
+                                                        $t.Dispose()
+                                                    }
+                                                })
+                                                $timer.Start() 
+                                            }
+                                            catch 
+                                            { 
+                                                $ctx.Deferral.Complete()
+                                                Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                            }
+                                            finally {
+                                                $t.Dispose()
+                                            }
+                                        })
+                                        $timer.Start()
+                                    }
+                                  }
+                                  elseif ($path -eq "/installextension")
+                                  {
+                                    $params = [System.Web.HttpUtility]::ParseQueryString($currentUri.Query)
+                                    if($params["url"] -ne "" -and $params["url"].StartsWith("https://chromewebstore.google.com/detail/"))
+                                    {
+                                        $deferralcomplete = $false
+                                        function Install-WebView2Extension {
+
+                                              param(
+                                                  [Parameter(Mandatory = $true)]
+                                                  [string]$WebStoreUrl,
+
+                                                  [string]$Destination = "$env:LOCALAPPDATA\narojilstudio\Dwebplorer\WebView2Extensions",
+
+                                                  [string]$ChromeVersion = "131.0.0.0"
+                                              )
+
+                                              $ErrorActionPreference = "Stop"
+
+                                              # Enable TLS 1.2 for Windows PowerShell 5.1
+                                              [Net.ServicePointManager]::SecurityProtocol = `
+                                                  [Net.ServicePointManager]::SecurityProtocol -bor `
+                                                  [Net.SecurityProtocolType]::Tls12
+
+                                              # Validate URL
+                                              $uri = [uri]$WebStoreUrl
+
+                                              if ($uri.Scheme -ne "https" -or
+                                                  $uri.Host -ne "chromewebstore.google.com") {
+                                                  throw "Invalid Chrome Web Store URL."
+                                              }
+
+                                              $extensionId = $uri.AbsolutePath.TrimEnd('/').Split('/')[-1]
+
+                                              if ($extensionId -cnotmatch '^[a-p]{32}$') {
+                                                  throw "Invalid extension ID."
+                                              }
+
+                                              # Prepare directories
+                                              $extensionPath = Join-Path $Destination $extensionId
+                                              $crxPath = Join-Path $Destination "$extensionId.crx"
+                                              $zipPath = Join-Path $Destination "$extensionId.zip"
+                                              $tempPath = Join-Path $Destination "$extensionId.tmp"
+
+                                              New-Item -ItemType Directory -Force -Path $Destination |
+                                                  Out-Null
+
+                                              # Google CRX download URL
+                                              $x = [uri]::EscapeDataString("id=$extensionId&uc")
+
+                                              $downloadUrl = (
+                                                  "https://clients2.google.com/service/update2/crx" +
+                                                  "?response=redirect" +
+                                                  "&prodversion=$ChromeVersion" +
+                                                  "&acceptformat=crx2,crx3" +
+                                                  "&x=$x"
+                                              )
+
+                                              Write-Host "Downloading: $extensionId"
+
+                                              # Compatible with PowerShell 5.1 and 7
+                                              Invoke-WebRequest `
+                                                  -Uri $downloadUrl `
+                                                  -OutFile $crxPath `
+                                                  -UseBasicParsing
+
+                                              # Read CRX
+                                              $bytes = [System.IO.File]::ReadAllBytes($crxPath)
+
+                                              if ($bytes.Length -lt 16) {
+                                                  throw "Invalid CRX file."
+                                              }
+
+                                              $magic = [System.Text.Encoding]::ASCII.GetString(
+                                                  $bytes, 0, 4
+                                              )
+
+                                              if ($magic -ne "Cr24") {
+                                                  throw "Invalid CRX signature."
+                                              }
+
+                                              $version = [BitConverter]::ToUInt32($bytes, 4)
+
+                                              switch ($version) {
+
+                                                  2 {
+                                                      $keyLength = [BitConverter]::ToUInt32($bytes, 8)
+                                                      $sigLength = [BitConverter]::ToUInt32($bytes, 12)
+
+                                                      $offset = [long]16 + $keyLength + $sigLength
+                                                  }
+
+                                                  3 {
+                                                      $headerLength = [BitConverter]::ToUInt32($bytes, 8)
+
+                                                      if ($headerLength -gt 16777216) {
+                                                          throw "CRX3 header too large."
+                                                      }
+
+                                                      $offset = [long]12 + $headerLength
+                                                  }
+
+                                                  default {
+                                                      throw "Unsupported CRX version: $version"
+                                                  }
+                                              }
+
+                                              # Validate ZIP header
+                                              if ($offset -lt 0 -or
+                                                  $offset + 4 -gt $bytes.Length) {
+                                                  throw "Invalid ZIP offset."
+                                              }
+
+                                              $i = [int]$offset
+
+                                              if ($bytes[$i] -ne 0x50 -or
+                                                  $bytes[$i + 1] -ne 0x4B -or
+                                                  $bytes[$i + 2] -ne 0x03 -or
+                                                  $bytes[$i + 3] -ne 0x04) {
+                                                  throw "Invalid ZIP payload."
+                                              }
+
+                                              # Extract ZIP payload
+                                              $zipLength = $bytes.Length - $i
+                                              $zipBytes = New-Object byte[] $zipLength
+
+                                              [Array]::Copy(
+                                                  $bytes,
+                                                  $i,
+                                                  $zipBytes,
+                                                  0,
+                                                  $zipLength
+                                              )
+
+                                              [System.IO.File]::WriteAllBytes(
+                                                  $zipPath,
+                                                  $zipBytes
+                                              )
+
+                                              # Extract files
+                                              if (Test-Path $tempPath) {
+                                                  Remove-Item $tempPath -Recurse -Force
+                                              }
+
+                                              Expand-Archive `
+                                                  -Path $zipPath `
+                                                  -DestinationPath $tempPath `
+                                                  -Force
+
+                                              # Validate manifest
+                                              $manifestPath = Join-Path $tempPath "manifest.json"
+
+                                              if (!(Test-Path $manifestPath)) {
+                                                  throw "manifest.json not found."
+                                              }
+
+                                              $manifest = Get-Content $manifestPath -Raw |
+                                                  ConvertFrom-Json
+
+                                              if (!$manifest.manifest_version) {
+                                                  throw "Invalid extension manifest."
+                                              }
+
+                                              # Move extracted files
+                                              if (Test-Path $extensionPath) {
+                                                  Remove-Item $extensionPath -Recurse -Force
+                                              }
+
+                                              Move-Item $tempPath $extensionPath
+
+                                              # Cleanup
+                                              Remove-Item $crxPath, $zipPath -Force
+
+                                              Write-Host ""
+                                              Write-Host "Extension downloaded successfully."
+                                              Write-Host "Name: $($manifest.name)"
+                                              Write-Host "Version: $($manifest.version)"
+                                              Write-Host "Manifest Version: $($manifest.manifest_version)"
+                                              Write-Host "Path: $extensionPath"
+
+                                              # Return path
+                                              #Write-Output $extensionPath
+                                              return $extensionPath
+                                        }
+                                        
+                                        $extensionPath = Install-WebView2Extension -WebStoreUrl $params["url"]
+                                        
+                                        $addTask = $coreSender.Profile.AddBrowserExtensionAsync($extensionPath)          
+                                        $timer = New-Object System.Windows.Forms.Timer
+                                        $timer.Interval = 25
+
+                                        $timer.Tag = @{
+                                            addTask = $addTask
+                                            coreSender = $coreSender
+                                            ReqArgs     = $reqArgs
+                                            Deferral    = $deferral
+                                        }
+
+                                        $timer.add_Tick({
+                                            param($t, $tickArgs)
+                                            $ctx = $t.Tag
+                                            if (-not $ctx.addTask.IsCompleted) { return }
+                                            $t.Stop()
+                                            try {
+                                                $addedExt = $ctx.addTask.GetAwaiter().GetResult()
+                                                #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Added Extension: $($addedExt.Name) ($($addedExt.Id))");
+                                                
+                                                $listTask = $ctx.coreSender.Profile.GetBrowserExtensionsAsync()         
+                                                $timer = New-Object System.Windows.Forms.Timer
+                                                $timer.Interval = 25
+
+                                                $timer.Tag = @{
+                                                    listTask = $listTask
+                                                    coreSender = $ctx.coreSender
+                                                    ReqArgs     = $ctx.reqArgs
+                                                    Deferral    = $ctx.deferral
+                                                }
+
+                                                $timer.add_Tick({
+                                                    param($t, $tickArgs)
+                                                    $ctx = $t.Tag
+                                                    if (-not $ctx.listTask.IsCompleted) { return }
+                                                    $t.Stop()
+                                                    try {
+                                                        $extensions = $ctx.listTask.GetAwaiter().GetResult()
+                                                        #Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Total Extensions Found: $($extensions.Count)");
+                                                        
+                                                        $json  = '{"nochange":true}'
+                                                        $extensionList = foreach ($ext in $extensions) {
+                                                            [PSCustomObject]@{
+                                                                Id        = $ext.Id
+                                                                Name      = $ext.Name
+                                                                IsEnabled = $ext.IsEnabled
+                                                            }
+                                                        }
+                                                        $json = @($extensionList) | ConvertTo-Json -Depth 2
+                                                        
+                                                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
+                                                        $ms    = [System.IO.MemoryStream]::new($bytes)
+                                                        
+                                                        $req     = $ctx.reqArgs.Request
+                                                        $headers = $req.Headers
+                                                        $origin  = if ($headers.Contains('Origin')) { $headers.GetHeader('Origin') } else { '*' }
+
+                                                        $respHeaders = @(
+                                                            'Content-Type: application/json; charset=utf-8'
+                                                            "Access-Control-Allow-Origin: $origin"
+                                                            'Vary: Origin'
+                                                        ) -join "`n"
+
+                                                        $ctx.reqArgs.Response = $ctx.coreSender.Environment.CreateWebResourceResponse(
+                                                            $ms,
+                                                            200,
+                                                            'OK',
+                                                            $respHeaders
+                                                        )
+                                                    }
+                                                    catch 
+                                                    { 
+                                                        Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                                    }
+                                                    finally {
+                                                        $ctx.Deferral.Complete()
+                                                        $t.Dispose()
+                                                    }
+                                                })
+                                                $timer.Start() 
+                                            }
+                                            catch 
+                                            { 
+                                                $ctx.Deferral.Complete()
+                                                Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                            }
+                                            finally {
+                                                $t.Dispose()
+                                            }
+                                        })
+                                        $timer.Start() 
+                                    }
+                                    else
+                                    {
+                                      [System.Windows.Forms.MessageBox]::Show($Query,"Error")
                                     }
                                   }
                                   
@@ -2034,7 +2569,7 @@ $BrowserWindow = {
         $dwebplorerScheme.TreatAsSecure = $true
         $dwebplorerScheme.HasAuthorityComponent = $true   
         $dwebplorerScheme.AllowedOrigins.Add("*")
-        $schemeList.Add($dwebplorerScheme)        
+        $schemeList.Add($dwebplorerScheme)    
 
         # Route all traffic to proxy
         #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-server=http://127.0.0.1:"+$hash.Port+" --proxy-bypass-list=<-loopback>", $null, $null, $false, $schemeList)
@@ -2043,7 +2578,9 @@ $BrowserWindow = {
         #$WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--disable-features=AsyncDns --host-resolver-rules=`"MAP * 0.0.0.0, EXCLUDE 127.0.0.1, EXCLUDE localhost`"", $null, $null, $false, $schemeList)
         
         # Block DNS only , caveat : chromium not include localhost in pac
-        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)               
+        $WebView2Options = [Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions]::new("--proxy-pac-url=`"http://127.0.0.1:"+$hash.Port+"/pac`" --proxy-bypass-list=`"<-loopback>`"", $null, $null, $false, $schemeList)  
+        
+        $WebView2Options.AreBrowserExtensionsEnabled = $true             
                
         $envObj = `
         [Microsoft.Web.WebView2.Core.CoreWebView2Environment]::CreateAsync(
