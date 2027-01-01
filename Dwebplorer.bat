@@ -1238,6 +1238,8 @@ $BrowserWindow = {
                 userDataFolder = $userDataFolder
                 envObj = $envObj
                 hash = $hash
+                Navigate = $Navigate
+                webview = $webview
             }
 
             $timer.add_Tick({
@@ -1309,7 +1311,7 @@ $BrowserWindow = {
                                       PopupPath = $popupRel
                                   }
                               } catch {
-                                  Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                  [System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)")
                                   return $null
                               }
                           }
@@ -1364,11 +1366,51 @@ $BrowserWindow = {
                                       $popupWebView = New-Object Microsoft.Web.WebView2.WinForms.WebView2
                                       $popupWebView.Dock = [System.Windows.Forms.DockStyle]::Fill
                                       $popupForm.Controls.Add($popupWebView)
+                                      
+                                      $ctx = $ctx
+                                      
+                                      $popupWebView.add_CoreWebView2InitializationCompleted({
+                                          param($sender, $e)
+                                          
+                                          if ($e.IsSuccess) {
+                                              $mainUrl = $ctx.webview.CoreWebView2.Source -replace '"', '\"'
+                                              $mainTitle = $ctx.webview.CoreWebView2.DocumentTitle -replace '"', '\"'
+                                              $polyfillScript = '
+                                                if (typeof chrome !== "undefined") {
+                                                    chrome.tabs = chrome.tabs || {};
+                                                    chrome.tabs.query = function(queryInfo, callback) {
+                                                        const fakeTab = [{
+                                                            id: 1,
+                                                            index: 0,
+                                                            windowId: 1,
+                                                            active: true,
+                                                            highlighted: true,
+                                                            url: "'+$mainUrl+'",
+                                                            title: "'+$mainTitle+'",
+                                                            status: "complete"
+                                                        }];
+                                                        if (typeof callback === "function") {
+                                                            callback(fakeTab);
+                                                        }
+                                                        return Promise.resolve(fakeTab);
+                                                    };
+                                                }
+                                              '
+                                              $scriptTask = $popupWebView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync($polyfillScript)
+                                              
+                                              $scriptId = Wait-Task $scriptTask
+                                                                                            
+                                              Start-Sleep -Milliseconds 100
+                                              
+                                              $cleanPath = $popupPath.TrimStart('/')
+                                              
+                                              $popupWebView.Source = [Uri]"chrome-extension://$extId/$cleanPath"
+                                              
+                                          }
+                                      }.GetNewClosure())
 
                                       $popupForm.add_Load({
                                           $popupWebView.EnsureCoreWebView2Async($ctx.envObj) | Out-Null
-                                          $cleanPath = $popupPath.TrimStart('/')
-                                          $popupWebView.Source = [Uri]"chrome-extension://$extId/$cleanPath"
                                       })
                                       
                                       $popupForm.add_Deactivate({
@@ -1380,7 +1422,7 @@ $BrowserWindow = {
                                   
                                   Show-ExtensionPopup -extId $btnSender.Name -extName $btnSender.Name -popupPath $btnSender.Tag
                                 }catch{
-                                  Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                                  [System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)")
                                 }
                               }
                               else
@@ -1398,7 +1440,7 @@ $BrowserWindow = {
                 }
                 catch 
                 { 
-                    Add-Type -AssemblyName System.Windows.Forms;[System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)");
+                    [System.Windows.Forms.MessageBox]::Show("Error: $($_.Exception.Message)")
                 }
                 finally {
                     $t.Dispose()
